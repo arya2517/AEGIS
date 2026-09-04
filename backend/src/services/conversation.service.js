@@ -1,13 +1,13 @@
 const { generateId, run, getOne, getAll } = require('../database/helpers');
 
 class ConversationService {
-  createConversation(title) {
+  createConversation(title, userId = 'default-user') {
     try {
       const id = generateId();
       const now = new Date().toISOString();
       run(
-        `INSERT INTO conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)`,
-        [id, title, now, now]
+        `INSERT INTO conversations (id, user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+        [id, userId, title, now, now]
       );
       return { id, title, created_at: now };
     } catch (err) {

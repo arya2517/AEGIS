@@ -2,20 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { getSystemStatus } from '../api/health.api';
 import StatusBadge from '../components/common/StatusBadge';
 
-const permissionCategories = [
-  { id: 'microphone', name: 'Microphone', desc: 'Voice input and commands' },
-  { id: 'camera', name: 'Camera', desc: 'Visual analysis and recognition' },
-  { id: 'screen_capture', name: 'Screen Capture', desc: 'Screen analysis and workflow' },
-  { id: 'health_data', name: 'Health Data', desc: 'Health and sleep tracking' },
-  { id: 'location', name: 'Location', desc: 'Location-based services' },
-  { id: 'network_access', name: 'Network Access', desc: 'Device discovery and control' },
-  { id: 'device_control', name: 'Device Control', desc: 'Smart device management' },
-  { id: 'contacts', name: 'Contacts', desc: 'Contact information access' },
-  { id: 'files', name: 'Files', desc: 'File system access' },
-  { id: 'notifications', name: 'Notifications', desc: 'System notifications' },
-  { id: 'external_services', name: 'External Services', desc: 'Third-party API access' },
-];
-
 export default function SettingsPage() {
   const [systemStatus, setSystemStatus] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -31,6 +17,7 @@ export default function SettingsPage() {
     <div className="settings-page">
       <h2>Settings</h2>
 
+      {/* System Status */}
       <div className="settings-section">
         <h3>System Status</h3>
         <div className="settings-card">
@@ -38,19 +25,26 @@ export default function SettingsPage() {
             <div className="settings-row"><span className="text-dimmed">Loading...</span></div>
           ) : systemStatus ? (
             <>
-              {Object.entries(systemStatus).map(([key, value]) => (
-                <div className="settings-row" key={key}>
-                  <span>{key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, ' ')}</span>
-                  <StatusBadge
-                    label={typeof value === 'object' ? value.status || 'unknown' : value}
-                    variant={
-                      (typeof value === 'string' ? value : value?.status) === 'online' || (typeof value === 'string' ? value : value?.status) === 'connected'
-                        ? 'available'
-                        : 'coming-soon'
-                    }
-                  />
-                </div>
-              ))}
+              <div className="settings-row">
+                <span>Backend</span>
+                <StatusBadge label={systemStatus.backend || 'unknown'} variant={systemStatus.backend === 'online' ? 'available' : 'coming-soon'} />
+              </div>
+              <div className="settings-row">
+                <span>Database</span>
+                <StatusBadge label={systemStatus.database || 'unknown'} variant={systemStatus.database === 'connected' ? 'available' : 'coming-soon'} />
+              </div>
+              <div className="settings-row">
+                <span>Voice</span>
+                <StatusBadge label={systemStatus.voice || 'unknown'} variant={systemStatus.voice === 'browser-based' ? 'available' : 'coming-soon'} />
+              </div>
+              <div className="settings-row">
+                <span>Vision</span>
+                <StatusBadge label={systemStatus.vision || 'unknown'} variant={systemStatus.vision === 'online' ? 'available' : 'coming-soon'} />
+              </div>
+              <div className="settings-row">
+                <span>Skills</span>
+                <StatusBadge label={systemStatus.skills || 'unknown'} variant="available" />
+              </div>
             </>
           ) : (
             <div className="settings-row">
@@ -61,6 +55,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      {/* AI Provider */}
       <div className="settings-section">
         <h3>AI Provider</h3>
         <div className="settings-card">
@@ -71,33 +66,41 @@ export default function SettingsPage() {
           <div className="settings-row">
             <span>Status</span>
             <StatusBadge
-              label={systemStatus?.ai === 'online' ? 'Active' : 'Mock Mode'}
+              label={systemStatus?.ai === 'online' ? 'Active' : systemStatus?.ai === 'mock' ? 'Mock Mode' : 'Unknown'}
               variant={systemStatus?.ai === 'online' ? 'available' : 'coming-soon'}
             />
           </div>
-          <div className="settings-row">
-            <span className="text-dimmed" style={{ fontSize: '0.85rem' }}>
-              Configure AI providers in the backend .env file. Supported: OpenAI, Gemini, Anthropic, Ollama.
-            </span>
-          </div>
         </div>
       </div>
 
-      <div className="settings-section">
-        <h3>Permissions <span className="badge-preview">Foundation</span></h3>
-        <div className="settings-card">
-          {permissionCategories.map((perm) => (
-            <div className="settings-row" key={perm.id}>
-              <div>
-                <span>{perm.name}</span>
-                <div className="text-dimmed" style={{ fontSize: '0.8rem' }}>{perm.desc}</div>
+      {/* Available Providers */}
+      {systemStatus?.ai_providers && (
+        <div className="settings-section">
+          <h3>Available AI Providers</h3>
+          <div className="settings-card">
+            {systemStatus.ai_providers.map((p) => (
+              <div className="settings-row" key={p.name}>
+                <div>
+                  <span style={{ textTransform: 'capitalize' }}>{p.name}</span>
+                  {p.model && <span className="text-dimmed" style={{ marginLeft: '0.5rem', fontSize: '0.8rem' }}>({p.model})</span>}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  {p.active && <StatusBadge label="Active" variant="available" />}
+                  <StatusBadge
+                    label={p.configured ? 'Configured' : 'Not Configured'}
+                    variant={p.configured ? 'available' : 'coming-soon'}
+                  />
+                </div>
               </div>
-              <StatusBadge label="Not Configured" variant="coming-soon" />
-            </div>
-          ))}
+            ))}
+          </div>
+          <p className="text-dimmed" style={{ fontSize: '0.85rem', marginTop: '0.5rem' }}>
+            Configure AI providers in the backend <code>.env</code> file. Set <code>AI_PROVIDER</code> to switch the active provider.
+          </p>
         </div>
-      </div>
+      )}
 
+      {/* About */}
       <div className="settings-section">
         <h3>About</h3>
         <div className="settings-card">

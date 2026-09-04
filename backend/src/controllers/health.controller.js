@@ -1,6 +1,7 @@
 const { success } = require('../utils/response');
-const { isConnected } = require('../database/connection');
+const database = require('../database/connection');
 const skillsService = require('../services/skills.service');
+const aiService = require('../services/ai.service');
 
 const getRoot = (req, res) => {
   success(res, {
@@ -21,13 +22,16 @@ const getHealth = (req, res) => {
 };
 
 const getSystemStatus = (req, res) => {
+  const providerInfo = aiService.getProviderInfo();
   success(res, {
     backend: 'online',
-    ai: 'online',
-    database: isConnected() ? 'connected' : 'disconnected',
-    voice: 'offline',
+    ai: providerInfo.configured ? 'online' : 'mock',
+    ai_provider: providerInfo.name + (providerInfo.model ? ` (${providerInfo.model})` : ''),
+    ai_providers: aiService.getAvailableProviders(),
+    database: database.isConnected() ? 'connected' : 'disconnected',
+    voice: 'browser-based',
     vision: 'offline',
-    skills: skillsService.list().length > 0 ? 'online' : 'offline'
+    skills: `${skillsService.list().length} available`
   });
 };
 

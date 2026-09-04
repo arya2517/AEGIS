@@ -8,13 +8,21 @@ const sendMessage = async (req, res, next) => {
   try {
     const { message, conversation_id } = req.body;
     
+    // Get or create conversation
     let convId = conversation_id;
     if (!convId) {
       const conv = conversationService.getOrCreateDefaultConversation();
       convId = conv ? conv.id : 'default';
     }
 
+    // Store user message
     conversationService.addMessage(convId, 'user', message, null, null);
+    
+    // Get conversation history for context
+    const history = conversationService.getMessages(convId, 20) || [];
+    const contextHistory = history
+      .filter(m => m.role === 'user' || m.role === 'assistant')
+      .map(m => ({ role: m.role, content: m.content }));
     
     auditService.logAction({
       action: 'send_message',
@@ -24,16 +32,25 @@ const sendMessage = async (req, res, next) => {
       result: 'success'
     });
 
-    const aiResponse = await aiService.generateResponse(message, {});
+    // Generate AI response with conversation context
+    const aiResponse = await aiService.generateResponse(message, {
+      history: contextHistory
+    });
 
-    const assistantMsg = conversationService.addMessage(convId, 'assistant', aiResponse.response, aiResponse.provider, 'model-unknown');
+    // Store assistant response
+    const assistantMsg = conversationService.addMessage(
+      convId, 'assistant', aiResponse.response, 
+      aiResponse.provider, aiResponse.model || 'unknown'
+    );
 
     success(res, {
       conversation_id: convId,
       message_id: assistantMsg ? assistantMsg.id : crypto.randomUUID(),
       response: aiResponse.response,
       provider: aiResponse.provider,
-      assistant: 'AEGIS'
+      model: aiResponse.model || null,
+      assistant: 'AEGIS',
+      fallback: aiResponse.fallback || false
     });
   } catch (err) {
     next(err);
