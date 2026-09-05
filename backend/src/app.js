@@ -4,13 +4,15 @@ const helmet = require('helmet');
 const cors = require('cors');
 const requestId = require('./middleware/requestId');
 const rateLimiter = require('./middleware/rateLimiter');
+const auth = require('./middleware/auth');
 const errorHandler = require('./middleware/errorHandler');
 const routes = require('./routes');
 const toolRegistry = require('./tools/tool.registry');
 const ChatTool = require('./tools/builtin/chat.tool');
 const database = require('./database/connection');
+const logger = require('./utils/logger');
 
-database.initialize().catch(err => console.warn('DB init failed', { error: err.message }));
+database.initialize().catch(err => logger.warn('DB init failed', { error: err.message }));
 
 const app = express();
 
@@ -21,6 +23,9 @@ app.use(cors({
 app.use(express.json({ limit: '1mb' }));
 app.use(requestId);
 app.use(rateLimiter);
+
+// Auth middleware — only active when AEGIS_API_KEY is set in .env
+app.use('/api/v1', auth);
 
 app.use('/', routes);
 

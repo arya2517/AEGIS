@@ -50,6 +50,17 @@ class ApiClient {
       body: JSON.stringify(data),
     });
   }
+
+  async put(endpoint, data) {
+    return this.request(endpoint, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async del(endpoint) {
+    return this.request(endpoint, { method: 'DELETE' });
+  }
 }
 
 export const apiClient = new ApiClient(API_BASE);
