@@ -1,10 +1,10 @@
 const { getOne, getAll } = require('../database/helpers');
 
 class AuditLogService {
-  listLogs(limit = 50, moduleName, action) {
+  listLogs(limit = 50, moduleName, action, userId = 'default-user') {
     try {
-      let sql = `SELECT * FROM audit_logs WHERE 1=1`;
-      const params = [];
+      let sql = `SELECT * FROM audit_logs WHERE user_id = ?`;
+      const params = [userId];
       
       if (moduleName) {
         sql += ` AND module = ?`;
@@ -25,17 +25,17 @@ class AuditLogService {
     }
   }
 
-  getLog(id) {
+  getLog(id, userId = 'default-user') {
     try {
-      return getOne(`SELECT * FROM audit_logs WHERE id = ?`, [id]);
+      return getOne(`SELECT * FROM audit_logs WHERE id = ? AND user_id = ?`, [id, userId]);
     } catch (err) {
       return null;
     }
   }
 
-  getStats() {
+  getStats(userId = 'default-user') {
     try {
-      return getAll(`SELECT module, action, COUNT(*) as count FROM audit_logs GROUP BY module, action ORDER BY count DESC`);
+      return getAll(`SELECT module, action, COUNT(*) as count FROM audit_logs WHERE user_id = ? GROUP BY module, action ORDER BY count DESC`, [userId]);
     } catch (err) {
       return [];
     }

@@ -16,7 +16,7 @@ export function useConnectionStatus() {
           setStatus('connected');
           setLastChecked(new Date().toISOString());
         }
-      } catch (error) {
+      } catch {
         if (mounted) setStatus('disconnected');
       }
     };

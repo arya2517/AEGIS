@@ -20,7 +20,18 @@ export default function ActivityLogPage() {
   };
 
   useEffect(() => {
-    loadLogs();
+    let isMounted = true;
+    (async () => {
+      try {
+        const data = await listAuditLogs(100);
+        if (isMounted) setLogs(data || []);
+      } catch (err) {
+        if (isMounted) setError(err.message || 'Failed to load activity logs');
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    })();
+    return () => { isMounted = false; };
   }, []);
 
   return (
@@ -67,7 +78,7 @@ export default function ActivityLogPage() {
                 {logs.map((log, i) => (
                   <tr key={log.id || i} style={{ borderBottom: '1px solid #1e1f2a' }}>
                     <td style={{ padding: '1rem', whiteSpace: 'nowrap' }}>
-                      {new Date(log.timestamp || Date.now()).toLocaleString()}
+                      {log.timestamp ? new Date(log.timestamp).toLocaleString() : 'Recent'}
                     </td>
                     <td style={{ padding: '1rem' }}>{log.action}</td>
                     <td style={{ padding: '1rem' }}>

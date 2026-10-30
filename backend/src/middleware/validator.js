@@ -1,7 +1,7 @@
 const { error } = require('../utils/response');
 
 const validateChatMessage = (req, res, next) => {
-  const { message } = req.body;
+  const { message } = req.body || {};
   if (!message || typeof message !== 'string' || message.trim() === '') {
     return error(res, 'VALIDATION_ERROR', 'Message is required and must be a non-empty string.', 400);
   }

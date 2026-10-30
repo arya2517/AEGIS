@@ -1,8 +1,13 @@
 const request = require('supertest');
 const app = require('../src/app');
+const database = require('../src/database/connection');
 
 describe('Memory API', () => {
   let memoryId;
+
+  beforeAll(async () => {
+    await database.initialize();
+  });
 
   describe('POST /api/v1/memories', () => {
     it('should create a new memory', async () => {

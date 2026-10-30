@@ -56,3 +56,7 @@ docker-compose.override.yml
 tmp/
 temp/
 .cache/
+*.bak
+*.acl
+database_acl_*
+

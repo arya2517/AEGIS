@@ -1,4 +1,5 @@
 const logger = require('../../utils/logger');
+const contextBuilder = require('../contextBuilder.service');
 
 class OllamaProvider {
   constructor() {
@@ -7,21 +8,8 @@ class OllamaProvider {
     this.timeout = parseInt(process.env.AI_TIMEOUT_MS || '60000', 10);
   }
 
-  async chat(message, context) {
-    const messages = [];
-    
-    messages.push({
-      role: 'system',
-      content: 'You are AEGIS, a helpful personal AI assistant. Be concise, informative, and friendly.'
-    });
-
-    if (context.history && Array.isArray(context.history)) {
-      for (const msg of context.history.slice(-10)) {
-        messages.push({ role: msg.role, content: msg.content });
-      }
-    }
-
-    messages.push({ role: 'user', content: message });
+  async chat(message, context = {}) {
+    const messages = contextBuilder.buildStandardMessages(message, context);
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), this.timeout);
@@ -64,8 +52,59 @@ class OllamaProvider {
     }
   }
 
-  async isConfigured() {
-    // Try to ping Ollama
+  async analyzeImage(image, prompt = 'Describe what you see in this image in detail.') {
+    let base64Data = image;
+    if (image.startsWith('data:')) {
+      const match = image.match(/^data:[^;]+;base64,(.+)$/);
+      if (match) base64Data = match[1];
+    }
+
+    const messages = [
+      {
+        role: 'user',
+        content: prompt,
+        images: [base64Data]
+      }
+    ];
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), this.timeout);
+
+    try {
+      const response = await fetch(`${this.baseUrl}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: this.model,
+          messages,
+          stream: false
+        }),
+        signal: controller.signal
+      });
+
+      clearTimeout(timeoutId);
+
+      if (!response.ok) {
+        throw new Error(`Ollama error: ${response.status}`);
+      }
+
+      const data = await response.json();
+      return {
+        response: data.message?.content || 'No response generated',
+        provider: this.getName(),
+        model: data.model || this.model
+      };
+    } catch (err) {
+      clearTimeout(timeoutId);
+      throw err;
+    }
+  }
+
+  isConfigured() {
+    return Boolean(this.baseUrl && this.model);
+  }
+
+  async isAvailable() {
     try {
       const r = await fetch(`${this.baseUrl}/api/tags`, { signal: AbortSignal.timeout(3000) });
       return r.ok;

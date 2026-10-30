@@ -26,7 +26,18 @@ export default function TasksPage() {
   };
 
   useEffect(() => {
-    loadTasks();
+    let isMounted = true;
+    (async () => {
+      try {
+        const data = await listTasks();
+        if (isMounted) setTasks(data || []);
+      } catch (err) {
+        if (isMounted) setError(err.message || 'Failed to load tasks');
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    })();
+    return () => { isMounted = false; };
   }, []);
 
   const handleCreateTask = async (e) => {
@@ -153,7 +164,7 @@ export default function TasksPage() {
                   </span>
                 </h4>
                 {task.description && <p style={{ margin: '0 0 0.5rem 0', color: '#ccc', fontSize: '0.9rem' }}>{task.description}</p>}
-                <small style={{ color: '#666' }}>Created: {new Date(task.createdAt || Date.now()).toLocaleString()}</small>
+                <small style={{ color: '#666' }}>Created: {task.createdAt ? new Date(task.createdAt).toLocaleString() : 'Recently'}</small>
               </div>
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 {task.status !== 'completed' && (

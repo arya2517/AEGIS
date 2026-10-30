@@ -1,10 +1,12 @@
 import { useState, useCallback, useRef } from 'react';
 import { sendChatMessage } from '../api/chat.api';
+import { getConversation } from '../api/conversation.api';
 
 export function useChat() {
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [conversationId, setConversationId] = useState(null);
   const conversationIdRef = useRef(null);
 
   const sendMessage = useCallback(async (text) => {
@@ -23,6 +25,7 @@ export function useChat() {
       // Store conversation_id for subsequent messages
       if (data.conversation_id) {
         conversationIdRef.current = data.conversation_id;
+        setConversationId(data.conversation_id);
       }
       const assistantMsg = {
         id: data.message_id || (Date.now() + 1).toString(),
@@ -46,9 +49,44 @@ export function useChat() {
     }
   }, []);
 
+  const loadConversation = useCallback(async (id) => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await getConversation(id);
+      conversationIdRef.current = id;
+      setConversationId(id);
+      if (data && Array.isArray(data.messages)) {
+        const mapped = data.messages.map(m => ({
+          id: m.id,
+          type: m.role === 'assistant' ? 'assistant' : m.role === 'user' ? 'user' : 'system',
+          text: m.content,
+          timestamp: m.created_at,
+          provider: m.provider,
+          model: m.model
+        }));
+        setMessages(mapped);
+      } else {
+        setMessages([]);
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to load conversation');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  const startNewChat = useCallback(() => {
+    setMessages([]);
+    conversationIdRef.current = null;
+    setConversationId(null);
+    setError(null);
+  }, []);
+
   const clearMessages = useCallback(() => {
     setMessages([]);
     conversationIdRef.current = null;
+    setConversationId(null);
   }, []);
 
   const clearError = useCallback(() => setError(null), []);
@@ -57,8 +95,10 @@ export function useChat() {
     messages,
     isLoading,
     error,
-    conversationId: conversationIdRef.current,
+    conversationId,
     sendMessage,
+    loadConversation,
+    startNewChat,
     clearMessages,
     clearError
   };

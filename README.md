@@ -10,9 +10,10 @@ AEGIS (Artificial Engineering & General Intelligent System) is a modular, privac
 ┌─────────────────────────────────────────────┐
 │              AEGIS Frontend                  │
 │          React 19 + Vite 8 (JSX)            │
-│  14 pages: Dashboard, Chat, Voice, Vision,  │
+│  15 pages: Dashboard, Chat, Voice, Vision,  │
 │  Coding, Skills, Devices, Health, Workflow,  │
-│  Tasks, Memory, Permissions, Settings, Log  │
+│  Tasks, Memory, Permissions, Settings, Log,  │
+│  Account & Security, plus Login & Register  │
 └──────────────────┬──────────────────────────┘
                    │ REST API (/api/v1/)
 ┌──────────────────▼──────────────────────────┐
@@ -130,7 +131,7 @@ See [`.env.example`](.env.example) for all available configuration.
 
 ---
 
-## API Endpoints (23)
+## API Endpoints (44)
 
 ### System
 
@@ -145,6 +146,61 @@ See [`.env.example`](.env.example) for all available configuration.
 | Method | Path | Description |
 |---|---|---|
 | `POST` | `/api/v1/chat` | Send message (multi-turn, conversation aware) |
+
+### Vision
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/api/v1/vision/analyze` | Analyze image with prompt (multimodal AI) |
+| `POST` | `/api/v1/vision/ocr` | Extract text/code from image |
+
+### Devices
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/v1/devices` | List authorized & connected devices |
+| `POST` | `/api/v1/devices/discover` | Discover devices on local network |
+| `POST` | `/api/v1/devices` | Pair new device |
+| `GET` | `/api/v1/devices/:id` | Get device details |
+| `DELETE` | `/api/v1/devices/:id` | Unpair device |
+| `POST` | `/api/v1/devices/:id/command` | Execute device command (e.g. toggle, restart) |
+
+### Health & Telemetry
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/v1/health-data/summary` | Today's aggregated wellness metrics |
+| `GET` | `/api/v1/health-data/records` | List health telemetry records |
+| `POST` | `/api/v1/health-data/records` | Log new metric (steps, sleep, heart rate, hydration) |
+| `POST` | `/api/v1/health-data/sync` | Sync data from connected source |
+| `GET` | `/api/v1/health-data/insights` | AI-generated wellness tips |
+
+### Workflow & Productivity
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/v1/workflow/status` | Workflow tracking state & active workspace |
+| `POST` | `/api/v1/workflow/toggle` | Enable or pause workflow analysis |
+| `GET` | `/api/v1/workflow/events` | List application activity switches |
+| `POST` | `/api/v1/workflow/events` | Log workspace activity event |
+| `GET` | `/api/v1/workflow/summary` | Productivity index & category breakdown |
+| `GET` | `/api/v1/workflow/recommendations` | Intelligent workflow recommendations |
+
+### Permissions
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/v1/permissions` | List all system permission states |
+| `POST` | `/api/v1/permissions/:category/grant` | Grant specific permission |
+| `POST` | `/api/v1/permissions/:category/revoke` | Revoke specific permission |
+| `POST` | `/api/v1/permissions/:category/request` | Request permission |
+
+### Settings
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/v1/settings` | Get system preferences & active AI provider |
+| `PUT` | `/api/v1/settings` | Update settings (including live AI provider switch) |
 
 ### Conversations
 
@@ -191,6 +247,17 @@ See [`.env.example`](.env.example) for all available configuration.
 | `GET` | `/api/v1/audit` | List audit logs |
 | `GET` | `/api/v1/audit/stats` | Audit statistics by module/action |
 
+### Authentication & Account Management
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/api/v1/auth/register` | Register new user account |
+| `POST` | `/api/v1/auth/login` | Authenticate & establish session cookie |
+| `GET` | `/api/v1/auth/me` | Fetch active user profile |
+| `PUT` | `/api/v1/auth/profile` | Update operator display name / email |
+| `PUT` | `/api/v1/auth/password` | Securely rotate password |
+| `POST` | `/api/v1/auth/logout` | Terminate session & clear cookie |
+
 ---
 
 ## Project Structure
@@ -227,26 +294,42 @@ D:\AEGIS\
 
 ---
 
+## Documentation
+
+Comprehensive engineering, architectural, and operational documentation is available in the `docs/` directory:
+
+| Document | Description |
+|---|---|
+| [`docs/QUALITY_AUDIT.md`](docs/QUALITY_AUDIT.md) | Complete engineering audit, bug inventory, and root-cause fixes |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | System components, Mermaid architecture diagrams, and data flows |
+| [`docs/SETUP.md`](docs/SETUP.md) | Clean installation, Windows setup, environment config, and Docker |
+| [`docs/API.md`](docs/API.md) | Complete verified REST API endpoint contracts and payloads |
+| [`docs/TESTING.md`](docs/TESTING.md) | Automated testing report, test suite matrix, and static analysis |
+| [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md) | Threat model, least-privilege security review, and risk mitigations |
+| [`docs/FINAL_QUALITY_REPORT.md`](docs/FINAL_QUALITY_REPORT.md) | Executive release candidate quality report and verification matrix |
+
+---
+
 ## Features
 
 | Feature | Status | Details |
 |---|---|---|
-| Chat | ✅ Working | 4 AI providers, multi-turn context, conversation persistence |
-| Voice | ✅ Working | Browser Web Speech API (STT + TTS) |
-| Skills | ✅ Working | system_info, time, calculator + extensible registry |
+| Chat | ✅ Working | 4 AI providers, multi-turn context, ChatGPT-style syntax-highlighted code blocks with copy button |
+| Voice | ✅ Working | Browser Web Speech API (STT + TTS) with Brave privacy detection |
+| Skills | ✅ Working | system_info, time, AST-safe calculator + extensible registry |
 | Tasks | ✅ Working | Full CRUD with priorities, status, completion |
 | Memory | ✅ Working | CRUD, categories, search, soft-delete |
 | Conversations | ✅ Working | Create, list, persist messages, delete |
 | Audit Log | ✅ Working | All actions logged to DB, stats endpoint |
-| Permissions | ✅ Working | Real browser permission checks + grant UI |
-| Settings | ✅ Working | Live system status, all AI providers shown |
+| Permissions | ✅ Working | Browser permission queries + backend database permissions grant/revoke API |
+| Settings | ✅ Working | Live system telemetry, dynamic AI provider switcher, theme & privacy preferences |
 | Dashboard | ✅ Working | Feature cards, connection status, quick chat |
-| Coding | ✅ Working | Code input, language selector, sends to AI |
-| Vision | ✅ UI Ready | Image upload/preview, camera (needs vision AI) |
-| Devices | ✅ UI Ready | Management interface (needs device bridge) |
-| Health | ✅ UI Ready | Data source cards (needs health provider) |
-| Workflow | ✅ UI Ready | Analysis interface |
-| Database | ✅ Working | SQLite with 16 tables, auto-init |
+| Coding | ✅ Working | Code input, language selector, AI explanation, debug, tests, and formatted code blocks |
+| Vision | ✅ Working | Multimodal AI vision analysis (Gemini & OpenAI + Mock), OCR text extraction, live camera |
+| Devices | ✅ Working | IoT/smart device discovery, pairing, unpairing, and permission-audited command execution |
+| Health | ✅ Working | Health telemetry tracking (steps, sleep, heart rate, hydration), source sync & AI wellness insights |
+| Workflow | ✅ Working | Background productivity observer, focus scoring, category breakdown & intelligent recommendations |
+| Database | ✅ Working | SQLite (sql.js) with 16 tables, auto-init & schema persistence |
 | Security | ✅ Working | Helmet, CORS, auth, rate limit, validation, audit |
 
 ---
@@ -272,17 +355,26 @@ cd D:\AEGIS\backend
 npm test
 ```
 
-60 tests across 7 suites:
+15 test suites covering core, security, provider fallbacks, and integrated features:
 
-| Suite | Tests | Coverage |
-|---|---|---|
-| `health.test.js` | 5 | Root, health, status |
-| `chat.test.js` | 10 | Messages, validation, mock |
-| `security.test.js` | 9 | Headers, CORS, error handling |
-| `conversations.test.js` | 8 | CRUD, persistence |
-| `skills.test.js` | 10 | List, detail, execute |
-| `tasks.test.js` | 9 | CRUD, complete, filter |
-| `memory-audit.test.js` | 9 | Memory CRUD, search, audit |
+| Suite | Focus | Tests |
+|---|---|:---:|
+| `integration.test.js` | End-to-end integration across all 12 modules | 21 |
+| `providers.test.js` | Mock, Gemini, OpenAI, Ollama, dynamic switching, failover | 11 |
+| `chat.test.js` | Messages, validation, mock provider | 10 |
+| `security.test.js` | Headers, CORS, rate limits, error handling, input sanitization | 10 |
+| `tasks.test.js` | CRUD, complete, status filtering | 9 |
+| `memory-audit.test.js` | Memory CRUD, search, soft deletion, audit logging | 9 |
+| `conversations.test.js` | Thread CRUD, message persistence | 8 |
+| `skills.test.js` | Registry, AST-safe calculator, details, execution | 7 |
+| `devices.test.js` | Discovery, pairing, unpairing, permission-audited commands | 5 |
+| `workflow.test.js` | Status toggle, event tracking, recommendations | 5 |
+| `health.test.js` | Root, health, subsystem status, X-Request-Id | 5 |
+| `healthData.test.js` | Telemetry summary, logging, source sync | 4 |
+| `vision.test.js` | Image analysis, OCR, validation | 3 |
+| `permissions.test.js` | Permission checks, grant & revoke | 3 |
+| `settings.test.js` | System settings update & retrieval | 2 |
+| **Total** | **15 Suites** | **114 Passing** |
 
 ---
 

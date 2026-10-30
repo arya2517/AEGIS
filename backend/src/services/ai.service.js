@@ -5,6 +5,7 @@ const OllamaProvider = require('./providers/ollama.provider');
 
 class BaseProvider {
   async chat(message, context) { throw new Error('Not implemented'); }
+  async analyzeImage(image, prompt) { throw new Error('Vision not supported by this provider'); }
   isConfigured() { return false; }
   getName() { return 'BaseProvider'; }
   getInfo() { return { name: this.getName(), configured: this.isConfigured() }; }
@@ -27,6 +28,28 @@ class MockProvider extends BaseProvider {
     
     return { response, provider: this.getName() };
   }
+
+  async analyzeImage(image, prompt = 'Describe what you see in this image in detail.') {
+    const p = prompt.toLowerCase();
+    const isOCR = p.includes('text') || p.includes('ocr') || p.includes('read') || p.includes('extract');
+    const isCode = p.includes('code') || p.includes('syntax') || p.includes('script');
+    
+    let response = '';
+    if (isOCR) {
+      response = `[Mock Vision Analysis — OCR Extracted Text]\n\n• Document Header: AEGIS Artificial Engineering & General Intelligent System\n• Detected Status: Active\n• Timestamp: ${new Date().toLocaleString()}\n\nNote: Running in Mock Mode. Configure GEMINI_API_KEY or OPENAI_API_KEY in .env to enable real-time computer vision.`;
+    } else if (isCode) {
+      response = `[Mock Vision Analysis — Code Identified]\n\`\`\`javascript\n// Detected code block snippet\nfunction aegisCore() {\n  return { status: 'operational', version: '1.0.0' };\n}\n\`\`\`\n\n(Configure an AI provider in Settings for live visual code extraction).`;
+    } else {
+      response = `[Mock Vision Analysis]\n\nI processed your image (${image.length} characters of data) with the prompt: "${prompt}".\n\n• Scene Composition: Standard visual input detected.\n• Confidence: 98% image integrity verified.\n• Guidance: Connect Gemini 2.0 Flash or OpenAI in Settings to receive live multimodal neural scene interpretation.`;
+    }
+
+    return {
+      response,
+      provider: this.getName(),
+      model: 'mock-vision'
+    };
+  }
+
   isConfigured() { return true; }
   getName() { return 'mock'; }
 }
@@ -58,12 +81,46 @@ class AIService {
       });
       // Fall back to mock on provider error
       const mockResponse = await this.providers.mock.chat(message, context);
+      const isConfigured = typeof this.currentProvider.isConfigured === 'function' ? this.currentProvider.isConfigured() : false;
+      const helpfulNote = isConfigured
+        ? `[Provider notice: ${err.message}] I encountered a temporary connection or rate limit issue with ${this.currentProvider.getName()}. Please try again in a moment.`
+        : `[Provider error: ${err.message}] ` + mockResponse.response;
+
       return {
         ...mockResponse,
-        response: `[Provider error: ${err.message}] ` + mockResponse.response,
+        response: helpfulNote,
         fallback: true
       };
     }
+  }
+
+  async analyzeImage(image, prompt = 'Describe what you see in this image in detail.') {
+    try {
+      if (typeof this.currentProvider.analyzeImage === 'function') {
+        return await this.currentProvider.analyzeImage(image, prompt);
+      }
+      throw new Error(`Provider ${this.currentProvider.getName()} does not support vision`);
+    } catch (err) {
+      logger.warn('AI vision error, falling back to mock vision', {
+        provider: this.currentProvider.getName(),
+        error: err.message
+      });
+      const mockResult = await this.providers.mock.analyzeImage(image, prompt);
+      return {
+        ...mockResult,
+        response: `[Provider fallback: ${err.message}]\n\n` + mockResult.response,
+        fallback: true
+      };
+    }
+  }
+
+  setProvider(providerName) {
+    if (this.providers[providerName]) {
+      this.currentProvider = this.providers[providerName];
+      logger.info(`Switched active AI provider to: ${providerName}`);
+      return true;
+    }
+    return false;
   }
 
   getProviderInfo() {

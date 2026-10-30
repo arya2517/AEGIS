@@ -1,5 +1,15 @@
 const request = require('supertest');
-const app = require('../src/app');
+
+let app;
+
+beforeAll(async () => {
+  process.env.NODE_ENV = 'test';
+  process.env.AI_PROVIDER = 'mock';
+  process.env.LOG_LEVEL = 'error';
+  app = require('../src/app');
+  const aiService = require('../src/services/ai.service');
+  aiService.setProvider('mock');
+});
 
 describe('Conversations API', () => {
   describe('POST /api/v1/conversations', () => {

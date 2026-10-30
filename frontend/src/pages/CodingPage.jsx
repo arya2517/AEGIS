@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { apiClient } from '../api/client';
+import MarkdownRenderer from '../components/chat/MarkdownRenderer';
 
 export default function CodingPage() {
   const [code, setCode] = useState('');
@@ -18,7 +19,7 @@ export default function CodingPage() {
       const res = await apiClient.post('/api/v1/chat', { message: prompt });
       setResponse(res.data?.response || res.data?.message || 'Action completed (Mock Response from server)');
     } catch (err) {
-      setResponse('Error: Could not complete action. Ensure AI provider is configured or mock response is active.');
+      setResponse(`Error: ${err?.response?.data?.error?.message || err.message || 'Could not complete action. Ensure AI provider is configured.'}`);
     } finally {
       setIsLoading(false);
     }
@@ -66,10 +67,8 @@ export default function CodingPage() {
 
       {response && (
         <div className="card" style={{ backgroundColor: '#13141a', border: '1px solid #1e1f2a', padding: '2rem', borderRadius: '8px', marginTop: '2rem' }}>
-          <h3 style={{ marginTop: 0 }}>Response:</h3>
-          <pre style={{ whiteSpace: 'pre-wrap', fontFamily: 'monospace', color: '#3cff9b', backgroundColor: '#08090d', padding: '1rem', borderRadius: '4px', border: '1px solid #1e1f2a' }}>
-            {response}
-          </pre>
+          <h3 style={{ marginTop: 0, marginBottom: '1rem', color: '#fff' }}>Response:</h3>
+          <MarkdownRenderer content={response} />
         </div>
       )}
     </div>

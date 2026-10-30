@@ -62,6 +62,22 @@ describe('Skills API', () => {
       expect(res.body.data.result).toBe(14);
     });
 
+    it('should evaluate complex parentheses and power operations in calculator', async () => {
+      const res = await request(app)
+        .post('/api/v1/skills/execute')
+        .send({ name: 'calculator', params: { expression: '(2 + 3) * (2 ^ 3)' } });
+      expect(res.status).toBe(200);
+      expect(res.body.data.result).toBe(40);
+    });
+
+    it('should reject division by zero in calculator', async () => {
+      const res = await request(app)
+        .post('/api/v1/skills/execute')
+        .send({ name: 'calculator', params: { expression: '10 / 0' } });
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      expect(res.body.success).toBe(false);
+    });
+
     it('should reject unsafe calculator expressions', async () => {
       const res = await request(app)
         .post('/api/v1/skills/execute')

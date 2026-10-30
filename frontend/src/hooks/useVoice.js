@@ -5,13 +5,12 @@ export function useVoice() {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [error, setError] = useState(null);
-  const [isSupported, setIsSupported] = useState(false);
+  const [isSupported] = useState(() => typeof window !== 'undefined' && !!(window.SpeechRecognition || window.webkitSpeechRecognition));
   const recognitionRef = useRef(null);
   const synthRef = useRef(null);
 
   useEffect(() => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    setIsSupported(!!SpeechRecognition);
     if (SpeechRecognition) {
       const recognition = new SpeechRecognition();
       recognition.continuous = false;
@@ -27,7 +26,15 @@ export function useVoice() {
       };
 
       recognition.onerror = (event) => {
-        setError(event.error === 'not-allowed' ? 'Microphone permission denied' : 'Speech recognition error: ' + event.error);
+        let msg = 'Speech recognition error: ' + event.error;
+        if (event.error === 'not-allowed') {
+          msg = 'Microphone permission denied. Please allow microphone access in your browser.';
+        } else if (event.error === 'network') {
+          msg = 'Speech recognition network error: Privacy browsers like Brave block cloud speech services by default. Please test with Google Chrome or Microsoft Edge, or enable speech services in Brave settings (brave://settings/privacy).';
+        } else if (event.error === 'no-speech') {
+          msg = 'No speech detected. Please speak closer to your microphone.';
+        }
+        setError(msg);
         setIsListening(false);
       };
 

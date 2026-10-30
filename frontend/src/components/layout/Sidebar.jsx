@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import StatusBadge from '../common/StatusBadge';
+import { useAuth } from '../../hooks/useAuth';
 
 const navItems = [
   { path: '/', label: 'Dashboard', icon: '◉', available: true },
@@ -16,11 +16,13 @@ const navItems = [
   { path: '/memory', label: 'Memory', icon: '🧠', available: true },
   { path: '/permissions', label: 'Permissions', icon: '🔒', available: true },
   { path: '/settings', label: 'Settings', icon: '⚙', available: true },
+  { path: '/account', label: 'Account & Security', icon: '👤', available: true },
   { path: '/activity', label: 'Activity Log', icon: '📋', available: true }
 ];
 
 export default function Sidebar() {
   const [isOpen, setIsOpen] = useState(false);
+  const { user } = useAuth();
 
   return (
     <>
@@ -42,6 +44,18 @@ export default function Sidebar() {
             </NavLink>
           ))}
         </nav>
+
+        {user && (
+          <div className="sidebar-footer-user">
+            <div className="sidebar-user-avatar">
+              {(user.display_name || user.username || 'U')[0].toUpperCase()}
+            </div>
+            <div className="sidebar-user-text">
+              <span className="sidebar-user-name">{user.display_name || user.username}</span>
+              <span className="sidebar-user-role">Node: {user.role}</span>
+            </div>
+          </div>
+        )}
       </aside>
     </>
   );

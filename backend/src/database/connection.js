@@ -1,6 +1,7 @@
 const path = require('path');
 const fs = require('fs');
 const logger = require('../utils/logger');
+const { runMigrations } = require('./migration');
 
 let db = null;
 let SQL = null;
@@ -16,8 +17,23 @@ async function initialize() {
     const initSqlJs = require('sql.js');
     SQL = await initSqlJs();
 
+    const isTest = process.env.NODE_ENV === 'test' || process.env.DB_PATH === ':memory:';
     const dbDir = path.join(__dirname, '..', '..', '..', 'database');
-    const dbPath = path.join(dbDir, 'aegis.sqlite');
+    const dbPath = process.env.DB_PATH || path.join(dbDir, 'aegis.sqlite');
+
+    if (isTest) {
+      db = new SQL.Database();
+      db.run('PRAGMA foreign_keys = ON');
+      const schemaPath = path.join(dbDir, 'schema.sql');
+      if (fs.existsSync(schemaPath)) {
+        const schema = fs.readFileSync(schemaPath, 'utf-8');
+        db.run(schema);
+        db.run("INSERT OR IGNORE INTO users (id, username, password_hash) VALUES ('default-user', 'user', 'hash')");
+        logger.info('Database test schema initialized');
+      }
+      runMigrations(db);
+      return db;
+    }
 
     // Ensure database directory exists
     if (!fs.existsSync(dbDir)) {
@@ -40,8 +56,12 @@ async function initialize() {
     if (fs.existsSync(schemaPath)) {
       const schema = fs.readFileSync(schemaPath, 'utf-8');
       db.run(schema);
+      db.run("INSERT OR IGNORE INTO users (id, username, password_hash) VALUES ('default-user', 'user', 'hash')");
       logger.info('Database schema initialized');
     }
+
+    // Run safe migrations & legacy user preservation
+    runMigrations(db);
 
     // Save to disk
     _saveToDisk(dbPath);
@@ -60,7 +80,7 @@ async function initialize() {
  * Save the in-memory database to disk.
  */
 function _saveToDisk(dbPath) {
-  if (!db) return;
+  if (!db || process.env.NODE_ENV === 'test' || process.env.DB_PATH === ':memory:') return;
   try {
     const dbDir = path.join(__dirname, '..', '..', '..', 'database');
     const filePath = dbPath || path.join(dbDir, 'aegis.sqlite');
@@ -110,5 +130,6 @@ module.exports = {
   initialize,
   getDatabase,
   close,
-  isConnected
+  isConnected,
+  saveToDisk: _saveToDisk
 };

@@ -14,23 +14,34 @@ export default function MemoryPage() {
 
   const categories = ['preferences', 'projects', 'goals', 'tasks', 'workflows', 'other'];
 
-  const loadMemories = async () => {
+  const loadMemories = React.useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const data = filterCategory === 'All' ? await listMemories() : await listMemories(category);
+      const data = filterCategory === 'All' ? await listMemories() : await listMemories(filterCategory);
       setMemories(data || []);
     } catch (err) {
       setError(err.message || 'Failed to load memories');
     } finally {
       setLoading(false);
     }
-  };
+  }, [filterCategory]);
 
   useEffect(() => {
+    let isMounted = true;
     if (!searchQuery) {
-      loadMemories();
+      (async () => {
+        try {
+          const data = filterCategory === 'All' ? await listMemories() : await listMemories(filterCategory);
+          if (isMounted) setMemories(data || []);
+        } catch (err) {
+          if (isMounted) setError(err.message || 'Failed to load memories');
+        } finally {
+          if (isMounted) setLoading(false);
+        }
+      })();
     }
+    return () => { isMounted = false; };
   }, [filterCategory, searchQuery]);
 
   const handleSearch = async (e) => {
@@ -207,7 +218,7 @@ export default function MemoryPage() {
               <p style={{ margin: '0 0 1rem 0', color: '#ccc', wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>
                 {memory.content}
               </p>
-              <small style={{ color: '#666' }}>Created: {new Date(memory.createdAt || Date.now()).toLocaleString()}</small>
+              <small style={{ color: '#666' }}>Created: {memory.createdAt ? new Date(memory.createdAt).toLocaleString() : 'Recent'}</small>
             </div>
           ))}
         </div>

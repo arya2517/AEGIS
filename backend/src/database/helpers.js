@@ -1,4 +1,4 @@
-const { getDatabase } = require('./connection');
+const { getDatabase, saveToDisk } = require('./connection');
 const crypto = require('crypto');
 
 function generateId() { return crypto.randomUUID(); }
@@ -7,7 +7,9 @@ function generateId() { return crypto.randomUUID(); }
 function run(sql, params = {}) {
   const db = getDatabase();
   if (!db) throw new Error('Database not available');
-  return db.run(sql, params);
+  const res = db.run(sql, params);
+  saveToDisk();
+  return res;
 }
 
 // Get single row
