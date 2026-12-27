@@ -12,7 +12,14 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const googleErrors = {
+    not_configured: 'Google Sign-In is not configured on this AEGIS server yet.',
+    cancelled: 'Google Sign-In was cancelled.',
+    state_mismatch: 'Google Sign-In could not be verified. Please try again.',
+    account_inactive: 'This AEGIS account is inactive. Contact your administrator.',
+    failed: 'Google Sign-In failed. Please try again.'
+  };
+  const [error, setError] = useState(() => googleErrors[new URLSearchParams(location.search).get('google_error')] || null);
   const [showRecoveryInfo, setShowRecoveryInfo] = useState(false);
 
   // If already authenticated, redirect
@@ -65,6 +72,13 @@ export default function LoginPage() {
             <span>{error}</span>
           </div>
         )}
+
+        <a className="google-signin-btn" href="/api/v1/auth/google">
+          <span className="google-mark" aria-hidden="true">G</span>
+          <span>Continue with Google</span>
+        </a>
+
+        <div className="auth-divider"><span>or sign in with email</span></div>
 
         {/* Login Form */}
         <form onSubmit={handleSubmit} className="auth-form" noValidate>

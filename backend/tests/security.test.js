@@ -3,6 +3,18 @@ const request = require('supertest');
 let app;
 
 const database = require('../src/database/connection');
+const { run } = require('../src/database/helpers');
+const sessionService = require('../src/services/session.service');
+
+function createTestSessionCookie(userId) {
+  run(
+    `INSERT OR IGNORE INTO users (id, username, email, password_hash, role, status)
+     VALUES (?, ?, ?, 'test-only-hash', 'user', 'active')`,
+    [userId, userId, `${userId}@security.test`]
+  );
+  const session = sessionService.createSession(userId);
+  return `aegis_session=${session.sessionId}`;
+}
 
 beforeAll(async () => {
   process.env.NODE_ENV = 'test';
@@ -162,6 +174,21 @@ describe('Authentication & Access Control', () => {
     expect(res.body.success).toBe(true);
   });
 
+  it('should reject guessed user-token credentials with and without a master key', async () => {
+    process.env.AEGIS_API_KEY = 'super-secret-test-key';
+    const withMasterKey = await request(app)
+      .get('/api/v1/tasks')
+      .set('Authorization', 'Bearer user-token-default-user');
+    expect(withMasterKey.status).toBe(401);
+
+    delete process.env.AEGIS_API_KEY;
+    const withoutMasterKey = await request(app)
+      .get('/api/v1/tasks')
+      .set('Authorization', 'Bearer user-token-default-user')
+      .set('x-test-require-auth', 'true');
+    expect(withoutMasterKey.status).toBe(401);
+  });
+
   it('should reject remote requests with 403 when AEGIS_API_KEY is not configured', async () => {
     delete process.env.AEGIS_API_KEY;
     const res = await request(app)
@@ -184,11 +211,13 @@ describe('Authentication & Access Control', () => {
 
   it('should prevent cross-user access to tasks (BOLA mitigation)', async () => {
     process.env.AEGIS_API_KEY = 'super-secret-test-key';
+    const aliceCookie = createTestSessionCookie('alice');
+    const bobCookie = createTestSessionCookie('bob');
     
     // User Alice creates a task
     const createRes = await request(app)
       .post('/api/v1/tasks')
-      .set('Authorization', 'Bearer user-token-alice')
+      .set('Cookie', aliceCookie)
       .send({ title: 'Alice Private Task', priority: 'high' });
     expect(createRes.status).toBe(200);
     const taskId = createRes.body.data.id;
@@ -197,37 +226,39 @@ describe('Authentication & Access Control', () => {
     // User Bob tries to GET Alice's task
     const bobGet = await request(app)
       .get(`/api/v1/tasks/${taskId}`)
-      .set('Authorization', 'Bearer user-token-bob');
+      .set('Cookie', bobCookie);
     expect(bobGet.status).toBe(404);
 
     // User Bob tries to UPDATE Alice's task
     const bobPut = await request(app)
       .put(`/api/v1/tasks/${taskId}`)
-      .set('Authorization', 'Bearer user-token-bob')
+      .set('Cookie', bobCookie)
       .send({ title: 'Compromised Title' });
     expect(bobPut.status).toBe(404);
 
     // User Bob tries to DELETE Alice's task
     const bobDelete = await request(app)
       .delete(`/api/v1/tasks/${taskId}`)
-      .set('Authorization', 'Bearer user-token-bob');
+      .set('Cookie', bobCookie);
     expect(bobDelete.status).toBe(404);
 
     // Alice can successfully access her task
     const aliceGet = await request(app)
       .get(`/api/v1/tasks/${taskId}`)
-      .set('Authorization', 'Bearer user-token-alice');
+      .set('Cookie', aliceCookie);
     expect(aliceGet.status).toBe(200);
     expect(aliceGet.body.data.title).toBe('Alice Private Task');
   });
 
   it('should prevent cross-user access to conversations', async () => {
     process.env.AEGIS_API_KEY = 'super-secret-test-key';
+    const aliceCookie = createTestSessionCookie('alice');
+    const bobCookie = createTestSessionCookie('bob');
 
     // Alice creates a conversation
     const createRes = await request(app)
       .post('/api/v1/conversations')
-      .set('Authorization', 'Bearer user-token-alice')
+      .set('Cookie', aliceCookie)
       .send({ title: 'Alice Confidential Chat' });
     expect(createRes.status).toBe(200);
     const convId = createRes.body.data.id;
@@ -235,29 +266,31 @@ describe('Authentication & Access Control', () => {
     // Bob tries to GET Alice's conversation
     const bobGet = await request(app)
       .get(`/api/v1/conversations/${convId}`)
-      .set('Authorization', 'Bearer user-token-bob');
+      .set('Cookie', bobCookie);
     expect(bobGet.status).toBe(404);
 
     // Bob tries to DELETE Alice's conversation
     const bobDelete = await request(app)
       .delete(`/api/v1/conversations/${convId}`)
-      .set('Authorization', 'Bearer user-token-bob');
+      .set('Cookie', bobCookie);
     expect(bobDelete.status).toBe(404);
 
     // Alice can access her conversation
     const aliceGet = await request(app)
       .get(`/api/v1/conversations/${convId}`)
-      .set('Authorization', 'Bearer user-token-alice');
+      .set('Cookie', aliceCookie);
     expect(aliceGet.status).toBe(200);
   });
 
   it('should prevent cross-user access to memories', async () => {
     process.env.AEGIS_API_KEY = 'super-secret-test-key';
+    const aliceCookie = createTestSessionCookie('alice');
+    const bobCookie = createTestSessionCookie('bob');
 
     // Alice creates a memory
     const createRes = await request(app)
       .post('/api/v1/memories')
-      .set('Authorization', 'Bearer user-token-alice')
+      .set('Cookie', aliceCookie)
       .send({ content: 'Alice secret API credentials', category: 'keys' });
     expect(createRes.status).toBe(200);
     const memId = createRes.body.data.id;
@@ -265,20 +298,20 @@ describe('Authentication & Access Control', () => {
     // Bob searches memories
     const bobSearch = await request(app)
       .get('/api/v1/memories/search?q=credentials')
-      .set('Authorization', 'Bearer user-token-bob');
+      .set('Cookie', bobCookie);
     expect(bobSearch.status).toBe(200);
     expect(bobSearch.body.data.length).toBe(0);
 
     // Bob tries to GET Alice's memory directly
     const bobGet = await request(app)
       .get(`/api/v1/memories/${memId}`)
-      .set('Authorization', 'Bearer user-token-bob');
+      .set('Cookie', bobCookie);
     expect(bobGet.status).toBe(404);
 
     // Bob tries to DELETE Alice's memory
     const bobDelete = await request(app)
       .delete(`/api/v1/memories/${memId}`)
-      .set('Authorization', 'Bearer user-token-bob');
+      .set('Cookie', bobCookie);
     expect(bobDelete.status).toBe(404);
   });
 

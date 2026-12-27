@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const { error } = require('../utils/response');
-const { run, getOne } = require('../database/helpers');
+const { getOne } = require('../database/helpers');
 const sessionService = require('../services/session.service');
 
 /**
@@ -71,7 +71,7 @@ const auth = (req, res, next) => {
   res.set('Pragma', 'no-cache');
 
   // 1. Check public endpoints that bypass authentication
-  const publicPaths = ['/auth/login', '/auth/register'];
+  const publicPaths = ['/auth/login', '/auth/register', '/auth/google', '/auth/google/callback'];
   const reqPath = req.path;
   if (publicPaths.some(p => reqPath === p || reqPath.endsWith(p))) {
     _sanitizeClientUserId(req);
@@ -184,35 +184,11 @@ const auth = (req, res, next) => {
       _sanitizeClientUserId(req);
       return next();
     }
-    const userTokenMatch = providedKey.match(/^user-token-([a-zA-Z0-9_\-]+)$/);
-    if (userTokenMatch && userTokenMatch[1]) {
-      const userId = userTokenMatch[1];
-      req.user = { id: userId, role: 'user', username: userId };
-      try {
-        run("INSERT OR IGNORE INTO users (id, username, password_hash) VALUES (?, ?, 'token_authenticated')", [userId, userId]);
-      } catch {
-        // ignore if db not initialized
-      }
-      _sanitizeClientUserId(req);
-      return next();
-    }
     return error(res, 'UNAUTHORIZED', 'Invalid API key or authentication token', 401);
   }
 
-  // If token is provided even without masterKey configured, validate scoped user token
   if (providedKey) {
-    const userTokenMatch = providedKey.match(/^user-token-([a-zA-Z0-9_\-]+)$/);
-    if (userTokenMatch && userTokenMatch[1]) {
-      const userId = userTokenMatch[1];
-      req.user = { id: userId, role: 'user', username: userId };
-      try {
-        run("INSERT OR IGNORE INTO users (id, username, password_hash) VALUES (?, ?, 'token_authenticated')", [userId, userId]);
-      } catch {
-        // ignore if db not initialized
-      }
-      _sanitizeClientUserId(req);
-      return next();
-    }
+    return error(res, 'UNAUTHORIZED', 'Invalid authentication token', 401);
   }
 
   // 5. Test environment backwards-compatibility for existing unit test harness

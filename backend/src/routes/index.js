@@ -15,6 +15,7 @@ const healthDataRoutes = require('./healthData.routes');
 const workflowRoutes = require('./workflow.routes');
 const permissionsRoutes = require('./permissions.routes');
 const settingsRoutes = require('./settings.routes');
+const archiveRoutes = require('./archive.routes');
 
 router.use('/', healthRoutes);
 router.use('/', authRoutes);
@@ -30,5 +31,6 @@ router.use('/', healthDataRoutes);
 router.use('/', workflowRoutes);
 router.use('/', permissionsRoutes);
 router.use('/', settingsRoutes);
+router.use('/', archiveRoutes);
 
 module.exports = router;

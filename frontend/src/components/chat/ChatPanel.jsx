@@ -4,6 +4,7 @@ import { useVoice } from '../../hooks/useVoice';
 import { listConversations, deleteConversation } from '../../api/conversation.api';
 import ChatMessage from './ChatMessage';
 import ChatInput from './ChatInput';
+import HoloOrb from './HoloOrb';
 
 export default function ChatPanel() {
   const {
@@ -12,9 +13,9 @@ export default function ChatPanel() {
     error,
     conversationId,
     sendMessage,
+    sendAttachment,
     loadConversation,
-    startNewChat,
-    clearMessages
+    startNewChat
   } = useChat();
 
   const { speak, stopSpeaking, isSpeaking } = useVoice();
@@ -76,53 +77,54 @@ export default function ChatPanel() {
 
   const activeConv = conversations.find(c => c.id === conversationId);
 
+  const promptStarters = [
+    { icon: '✦', title: 'Explain a concept', prompt: 'Explain a complex topic in simple terms, with an example.' },
+    { icon: '⌘', title: 'Help me write code', prompt: 'Help me write and understand a small piece of code.' },
+    { icon: '▤', title: 'Summarize information', prompt: 'Help me turn a long piece of information into a concise summary.' },
+    { icon: '◎', title: 'Plan something', prompt: 'Help me make a practical plan for a goal I have.' }
+  ];
+
   return (
-    <div className="chat-panel">
+    <div className="chat-panel chat-panel-modern">
       <div className="chat-panel-header">
+        <div className="chat-panel-heading">
+          <span className="chat-panel-title">{activeConv?.title || 'New chat'}</span>
+          <span className="chat-panel-subtitle">AEGIS assistant</span>
+        </div>
         <div className="chat-panel-header-controls">
           <button
             className="btn-history-toggle"
             onClick={() => setShowHistory(prev => !prev)}
+            aria-expanded={showHistory}
             title="Toggle conversation history"
           >
-            {showHistory ? '✕ Close History' : `📜 History (${conversations.length})`}
+            {showHistory ? 'Hide history' : `History${conversations.length ? ` · ${conversations.length}` : ''}`}
           </button>
-
           <button
             className="btn-new-chat"
             onClick={() => {
               startNewChat();
               setShowHistory(false);
             }}
-            title="Start a new conversation thread"
+            title="Start a new conversation"
           >
-            ➕ New Chat
+            <span aria-hidden="true">＋</span> New chat
           </button>
-
-          <span style={{ fontSize: '0.85rem', color: '#9ca3af', marginLeft: '0.5rem' }}>
-            {activeConv?.title ? `Thread: ${activeConv.title}` : 'Active Conversation'}
-          </span>
         </div>
-
-        {messages.length > 0 && (
-          <button className="btn-clear" onClick={clearMessages} title="Clear conversation view">
-            Clear View
-          </button>
-        )}
       </div>
 
       <div className="chat-layout">
         {showHistory && (
           <div className="chat-history-sidebar">
-            <div style={{ padding: '0.85rem 1rem', borderBottom: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#e5e7eb' }}>Conversations</span>
+            <div className="chat-history-heading">
+              <span>Recent conversations</span>
               <button
                 onClick={fetchConversations}
                 disabled={historyLoading}
-                style={{ background: 'transparent', border: 'none', color: '#9ca3af', cursor: 'pointer', fontSize: '0.8rem' }}
                 title="Refresh history"
+                aria-label="Refresh conversation history"
               >
-                🔄
+                {historyLoading ? '…' : '↻'}
               </button>
             </div>
 
@@ -163,9 +165,21 @@ export default function ChatPanel() {
         <div className="chat-messages" style={{ flex: 1 }}>
           {messages.length === 0 ? (
             <div className="empty-chat-state">
-              <div className="orb">A</div>
-              <h2>How can I help you?</h2>
-              <p className="text-dimmed">Ask me to explain something, write code, analyze information, or help with your tasks.</p>
+              <HoloOrb />
+              <div className="chat-hero-copy">
+                <p className="chat-eyebrow">PERSONAL INTELLIGENCE SYSTEM <span>· ONLINE</span></p>
+                <h2>How can I help you?</h2>
+                <p className="chat-welcome-copy">Your ideas, questions, and tasks start here.</p>
+              </div>
+              <div className="prompt-starters">
+                {promptStarters.map(item => (
+                  <button key={item.title} className="prompt-starter" onClick={() => sendMessage(item.prompt)} disabled={isLoading}>
+                    <span className="prompt-starter-icon" aria-hidden="true">{item.icon}</span>
+                    <span>{item.title}</span>
+                    <span className="prompt-starter-arrow" aria-hidden="true">↗</span>
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
             messages.map((msg) => (
@@ -185,18 +199,18 @@ export default function ChatPanel() {
           )}
 
           {isLoading && (
-            <div className="chat-message assistant-message loading-indicator">
-              <div className="message-label">AEGIS</div>
-              <div className="dots">
-                <span>.</span><span>.</span><span>.</span>
-              </div>
+            <div className="chat-thinking" role="status" aria-live="polite">
+              <span className="thinking-indicator" aria-hidden="true"><i /><i /><i /></span>
+              AEGIS is thinking
             </div>
           )}
           <div ref={bottomRef} />
         </div>
       </div>
 
-      <ChatInput onSend={sendMessage} disabled={isLoading} />
+      <div className="chat-composer-area">
+        <ChatInput onSend={(text, file) => file ? sendAttachment(text, file) : sendMessage(text)} disabled={isLoading} />
+      </div>
     </div>
   );
 }

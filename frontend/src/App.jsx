@@ -8,7 +8,6 @@ import Sidebar from './components/layout/Sidebar';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import AccountPage from './pages/AccountPage';
-import DashboardPage from './pages/DashboardPage';
 import ChatPage from './pages/ChatPage';
 import SettingsPage from './pages/SettingsPage';
 import VoicePage from './pages/VoicePage';
@@ -52,7 +51,7 @@ function App() {
 
           {/* Protected Application Routes */}
           <Route element={<AuthenticatedLayout />}>
-            <Route path="/" element={<DashboardPage />} />
+            <Route path="/" element={<Navigate to="/chat" replace />} />
             <Route path="/chat" element={<ChatPage />} />
             <Route path="/voice" element={<VoicePage />} />
             <Route path="/devices" element={<DevicesPage />} />

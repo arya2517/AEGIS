@@ -62,7 +62,22 @@ if (process.env.CORS_ORIGIN && !allowedOrigins.includes(process.env.CORS_ORIGIN)
 }
 
 app.use(validateHost);
-app.use(helmet());
+const defaultCspDirectives = helmet.contentSecurityPolicy.getDefaultDirectives();
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      ...defaultCspDirectives,
+      'script-src': [...defaultCspDirectives['script-src'], "'wasm-unsafe-eval'"],
+      'connect-src': [
+        ...(defaultCspDirectives['connect-src'] || defaultCspDirectives['default-src'] || ["'self'"]),
+        'https://huggingface.co',
+        'https://*.huggingface.co',
+        'https://*.hf.co'
+      ],
+      'worker-src': ["'self'", 'blob:']
+    }
+  }
+}));
 app.use(cors({
   origin: (origin, cb) => {
     if (!origin || allowedOrigins.includes(origin)) {

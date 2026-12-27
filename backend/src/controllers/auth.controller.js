@@ -1,6 +1,7 @@
 const { success, error } = require('../utils/response');
 const userService = require('../services/user.service');
 const sessionService = require('../services/session.service');
+const crypto = require('crypto');
 
 const COOKIE_NAME = 'aegis_session';
 
@@ -13,6 +14,105 @@ function getCookieOptions(maxAgeMs) {
     path: '/'
   };
 }
+
+const googleStateCookie = 'aegis_google_oauth_state';
+const googleCallbackPath = '/api/v1/auth/google/callback';
+
+function getGoogleConfig() {
+  return {
+    clientId: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    redirectUri: process.env.GOOGLE_REDIRECT_URI || `http://localhost:${process.env.PORT || 3000}${googleCallbackPath}`,
+    frontendUrl: (process.env.CORS_ORIGIN || 'http://localhost:5173').replace(/\/$/, '')
+  };
+}
+
+function googleErrorRedirect(res, reason) {
+  return res.redirect(`${getGoogleConfig().frontendUrl}/login?google_error=${encodeURIComponent(reason)}`);
+}
+
+const startGoogleLogin = (req, res) => {
+  const config = getGoogleConfig();
+  if (!config.clientId || !config.clientSecret) return googleErrorRedirect(res, 'not_configured');
+
+  const state = crypto.randomBytes(32).toString('hex');
+  res.cookie(googleStateCookie, state, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: 10 * 60 * 1000,
+    path: googleCallbackPath
+  });
+
+  const authorizationUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  authorizationUrl.search = new URLSearchParams({
+    client_id: config.clientId,
+    redirect_uri: config.redirectUri,
+    response_type: 'code',
+    scope: 'openid email profile',
+    state,
+    prompt: 'select_account'
+  }).toString();
+  return res.redirect(authorizationUrl.toString());
+};
+
+const googleCallback = async (req, res) => {
+  const config = getGoogleConfig();
+  const stateCookie = (req.headers.cookie || '').split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${googleStateCookie}=`))
+    ?.slice(googleStateCookie.length + 1);
+  res.clearCookie(googleStateCookie, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: googleCallbackPath
+  });
+
+  if (req.query.error) return googleErrorRedirect(res, 'cancelled');
+  if (!config.clientId || !config.clientSecret) return googleErrorRedirect(res, 'not_configured');
+  if (typeof req.query.code !== 'string' || typeof req.query.state !== 'string' || !stateCookie || req.query.state !== stateCookie) {
+    return googleErrorRedirect(res, 'state_mismatch');
+  }
+
+  try {
+    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code: req.query.code,
+        client_id: config.clientId,
+        client_secret: config.clientSecret,
+        redirect_uri: config.redirectUri,
+        grant_type: 'authorization_code'
+      }),
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!tokenResponse.ok) throw new Error('Google token exchange failed');
+    const tokens = await tokenResponse.json();
+    if (!tokens.access_token) throw new Error('Google did not return an access token');
+
+    const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      headers: { Authorization: `Bearer ${tokens.access_token}` },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!profileResponse.ok) throw new Error('Google profile lookup failed');
+    const profile = await profileResponse.json();
+    if (profile.email_verified !== true) throw new Error('Google email is not verified');
+
+    const user = await userService.findOrCreateGoogleUser({ email: profile.email, name: profile.name });
+    const session = sessionService.createSession(
+      user.id,
+      req.headers['user-agent'] || '',
+      req.ip || req.connection?.remoteAddress || '',
+      false
+    );
+    res.cookie(COOKIE_NAME, session.sessionId, getCookieOptions(session.maxAgeMs));
+    return res.redirect(`${config.frontendUrl}/`);
+  } catch (err) {
+    return googleErrorRedirect(res, err.code === 'ACCOUNT_INACTIVE' ? 'account_inactive' : 'failed');
+  }
+};
 
 const register = async (req, res, next) => {
   try {
@@ -181,6 +281,8 @@ const changePassword = async (req, res, next) => {
 };
 
 module.exports = {
+  startGoogleLogin,
+  googleCallback,
   register,
   login,
   logout,

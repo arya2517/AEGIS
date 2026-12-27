@@ -6,6 +6,30 @@ const { runMigrations } = require('./migration');
 let db = null;
 let SQL = null;
 
+function initializeSchema(database, dbDir) {
+  const schemaPaths = [
+    path.join(dbDir, 'schema.sql'),
+    path.join(__dirname, 'schema.sql')
+  ];
+
+  for (const schemaPath of [...new Set(schemaPaths)]) {
+    try {
+      const schema = fs.readFileSync(schemaPath, 'utf-8').replace(/^\uFEFF/, '');
+      database.run(schema);
+      database.run("INSERT OR IGNORE INTO users (id, username, password_hash) VALUES ('default-user', 'user', 'hash')");
+      logger.info('Database schema initialized', { source: schemaPath });
+      return true;
+    } catch (err) {
+      if (err.code !== 'ENOENT' && err.code !== 'EACCES' && err.code !== 'EPERM') {
+        logger.warn('Unable to initialize schema candidate', { source: schemaPath, error: err.message });
+      }
+    }
+  }
+
+  logger.error('No readable database schema was found');
+  return false;
+}
+
 /**
  * Initialize the SQLite database connection using sql.js (pure JS, no native deps).
  * Creates the database file and runs the schema if needed.
@@ -24,13 +48,7 @@ async function initialize() {
     if (isTest) {
       db = new SQL.Database();
       db.run('PRAGMA foreign_keys = ON');
-      const schemaPath = path.join(dbDir, 'schema.sql');
-      if (fs.existsSync(schemaPath)) {
-        const schema = fs.readFileSync(schemaPath, 'utf-8');
-        db.run(schema);
-        db.run("INSERT OR IGNORE INTO users (id, username, password_hash) VALUES ('default-user', 'user', 'hash')");
-        logger.info('Database test schema initialized');
-      }
+      initializeSchema(db, dbDir);
       runMigrations(db);
       return db;
     }
@@ -51,14 +69,9 @@ async function initialize() {
     // Enable foreign keys
     db.run('PRAGMA foreign_keys = ON');
 
-    // Run initial schema
-    const schemaPath = path.join(dbDir, 'schema.sql');
-    if (fs.existsSync(schemaPath)) {
-      const schema = fs.readFileSync(schemaPath, 'utf-8');
-      db.run(schema);
-      db.run("INSERT OR IGNORE INTO users (id, username, password_hash) VALUES ('default-user', 'user', 'hash')");
-      logger.info('Database schema initialized');
-    }
+    // Prefer the project schema; use the bundled fallback if the shared database
+    // folder is missing or unreadable in the current workstation.
+    initializeSchema(db, dbDir);
 
     // Run safe migrations & legacy user preservation
     runMigrations(db);
@@ -83,7 +96,9 @@ function _saveToDisk(dbPath) {
   if (!db || process.env.NODE_ENV === 'test' || process.env.DB_PATH === ':memory:') return;
   try {
     const dbDir = path.join(__dirname, '..', '..', '..', 'database');
-    const filePath = dbPath || path.join(dbDir, 'aegis.sqlite');
+    const filePath = dbPath || process.env.DB_PATH || path.join(dbDir, 'aegis.sqlite');
+    const fileDir = path.dirname(filePath);
+    if (!fs.existsSync(fileDir)) fs.mkdirSync(fileDir, { recursive: true });
     const data = db.export();
     const buffer = Buffer.from(data);
     fs.writeFileSync(filePath, buffer);
@@ -128,6 +143,7 @@ function isConnected() {
 
 module.exports = {
   initialize,
+  initializeSchema,
   getDatabase,
   close,
   isConnected,

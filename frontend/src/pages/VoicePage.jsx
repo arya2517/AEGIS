@@ -1,70 +1,82 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useVoice } from '../hooks/useVoice';
 import { sendChatMessage } from '../api/chat.api';
+import { useAuth } from '../hooks/useAuth';
+import VoiceEnrollment from '../components/voice/VoiceEnrollment';
 
 export default function VoicePage() {
-  const { isListening, isSpeaking, transcript, error, isSupported, startListening, stopListening, speak, stopSpeaking } = useVoice();
+  const { user } = useAuth();
+  const { isListening, isProcessing, isSpeaking, transcript, error, status, isSupported, voiceProfileReady, startListening, stopListening, speak, stopSpeaking, clearTranscript } = useVoice(undefined, { userId: user?.id });
   const [ttsText, setTtsText] = useState('Hello Arya! I am AEGIS, your personal AI assistant. Voice synthesis is fully operational.');
   const [assistantReply, setAssistantReply] = useState(null);
   const [sending, setSending] = useState(false);
-  const [manualTranscript, setManualTranscript] = useState('');
+  const lastSubmittedTranscript = useRef('');
 
-  const currentTranscript = transcript || manualTranscript;
+  const currentTranscript = transcript;
 
-  const handleSendToChat = async () => {
-    if (!currentTranscript) return;
-    setSending(true);
-    try {
-      const res = await sendChatMessage(currentTranscript);
-      const reply = res?.data?.response || res?.response || 'Received message.';
-      setAssistantReply(reply);
-      // Auto speak the response
-      speak(reply);
-    } catch (err) {
-      console.error('Failed to send to chat:', err);
-    } finally {
-      setSending(false);
+  useEffect(() => {
+    if (!currentTranscript) {
+      lastSubmittedTranscript.current = '';
+      return undefined;
     }
-  };
+    if (lastSubmittedTranscript.current === currentTranscript) return undefined;
 
-  const handleSimulateVoice = (phrase) => {
-    setManualTranscript(phrase);
-  };
+    lastSubmittedTranscript.current = currentTranscript;
+    let isActive = true;
+    setSending(true);
+    setAssistantReply(null);
+    sendChatMessage(currentTranscript)
+      .then((res) => {
+        if (!isActive) return;
+        const reply = res?.data?.response || res?.response || 'Received message.';
+        setAssistantReply(reply);
+        speak(reply);
+      })
+      .catch((requestError) => {
+        if (isActive) setAssistantReply(`AEGIS could not answer: ${requestError.message}`);
+      })
+      .finally(() => {
+        if (isActive) setSending(false);
+      });
+    return () => { isActive = false; };
+  }, [currentTranscript, speak]);
 
   return (
     <div className="page-container" style={{ padding: '2rem' }}>
       <h2>Voice Interface</h2>
       <p style={{ color: '#ccc' }}>
-        AEGIS bidirectional voice communication using Web Speech STT (Speech-to-Text) and native speech synthesis (Text-to-Speech).
+        Speaker verification and speech transcription run locally in your browser. AEGIS sends the approved transcript to your configured AI provider and can speak the reply.
       </p>
 
-      {/* Error alert with browser guidance */}
+      <VoiceEnrollment />
+
+      {/* Voice status */}
       {error && (
         <div style={{ backgroundColor: '#2a1414', border: '1px solid #7a2222', padding: '1rem 1.25rem', borderRadius: '8px', color: '#ff8585', marginBottom: '1.5rem', fontSize: '0.9rem', lineHeight: '1.5' }}>
           <strong>⚠️ {error}</strong>
-          <div style={{ marginTop: '0.5rem', color: '#ffb3b3', fontSize: '0.85rem' }}>
-            <strong>Why did this happen?</strong> Your browser (Brave) blocks Google's cloud speech recognition servers by default for privacy.
-            <br />• <strong>To use live mic STT:</strong> Open <a href="http://localhost:5173/voice" target="_blank" rel="noreferrer" style={{ color: '#3cff9b' }}>http://localhost:5173/voice</a> in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong>, or enable speech services in <code>brave://settings/privacy</code>.
-            <br />• <strong>Text-to-Speech (TTS)</strong> below works 100% locally in Brave right now without any external network dependency.
-          </div>
         </div>
       )}
 
       {!isSupported && (
         <div style={{ backgroundColor: '#2a1414', color: '#ff3c3c', padding: '1rem', borderRadius: '8px', marginBottom: '1.5rem' }}>
-          Web Speech Recognition is not supported by this browser. Please use Google Chrome or Microsoft Edge.
+          Local voice recording is not supported by this browser. Please use a current Chrome or Edge browser.
         </div>
       )}
 
       {/* Speech-to-Text Section */}
       <div className="card" style={{ backgroundColor: '#13141a', border: '1px solid #1e1f2a', padding: '2rem', borderRadius: '8px', marginBottom: '2rem' }}>
-        <h3 style={{ marginTop: 0 }}>Microphone Speech Recognition (STT)</h3>
+        <h3 style={{ marginTop: 0 }}>Verified voice chat</h3>
+        <p style={{ color: '#999', fontSize: '0.9rem', lineHeight: 1.5 }}>
+          {voiceProfileReady
+            ? 'Record a short message, then select the microphone again. AEGIS checks your voice before transcribing it.'
+            : 'Enroll your voice profile above to enable voice input.'}
+        </p>
         
         <div style={{ textAlign: 'center', margin: '2rem 0' }}>
           <button 
             onClick={isListening ? stopListening : startListening}
-            disabled={!isSupported}
-            title={isListening ? 'Click to stop listening' : 'Click to start voice recognition'}
+            disabled={!isSupported || isProcessing || !voiceProfileReady}
+            title={isListening ? 'Finish recording and verify speaker' : 'Start a local voice recording'}
             style={{ 
               fontSize: '2rem', 
               padding: '2rem', 
@@ -78,10 +90,10 @@ export default function VoicePage() {
               boxShadow: '0 4px 15px rgba(124, 60, 255, 0.4)'
             }}
           >
-            {isListening ? '🛑' : '🎤'}
+            {isProcessing ? '…' : isListening ? '🛑' : '🎤'}
           </button>
           <div style={{ marginTop: '0.75rem', fontSize: '0.85rem', color: '#888' }}>
-            {isListening ? 'Listening for your voice...' : 'Click the microphone to speak'}
+            {isProcessing ? (status || 'Checking your voice…') : isListening ? 'Listening locally — select the button again when done.' : status || 'Click the microphone to record'}
           </div>
         </div>
 
@@ -91,7 +103,7 @@ export default function VoicePage() {
             <strong style={{ fontSize: '0.85rem', color: '#888' }}>RECOGNIZED TRANSCRIPT:</strong>
             {currentTranscript && (
               <button 
-                onClick={() => setManualTranscript('')} 
+                onClick={clearTranscript}
                 style={{ background: 'none', border: 'none', color: '#666', cursor: 'pointer', fontSize: '0.75rem' }}
               >
                 Clear
@@ -103,43 +115,7 @@ export default function VoicePage() {
           </p>
         </div>
 
-        {/* Quick Voice Simulation Buttons for testing */}
-        <div style={{ marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.8rem', color: '#888' }}>Simulate Voice:</span>
-          {['Hello AEGIS', 'What is your system status?', 'Tell me a quick productivity tip'].map((phrase) => (
-            <button
-              key={phrase}
-              onClick={() => handleSimulateVoice(phrase)}
-              style={{
-                backgroundColor: '#1e1f2a',
-                color: '#ccc',
-                border: '1px solid #2e2f3d',
-                padding: '0.35rem 0.75rem',
-                borderRadius: '14px',
-                fontSize: '0.8rem',
-                cursor: 'pointer'
-              }}
-            >
-              💬 "{phrase}"
-            </button>
-          ))}
-        </div>
-
-        <button 
-          onClick={handleSendToChat} 
-          disabled={!currentTranscript || sending}
-          style={{ 
-            backgroundColor: (!currentTranscript || sending) ? '#383a48' : '#7c3cff', 
-            color: 'white', 
-            padding: '0.6rem 1.5rem', 
-            border: 'none', 
-            borderRadius: '4px', 
-            cursor: (!currentTranscript || sending) ? 'not-allowed' : 'pointer',
-            fontWeight: 'bold'
-          }}
-        >
-          {sending ? 'Sending to AEGIS...' : 'Send to Chat & Speak Response 🔊'}
-        </button>
+        {sending && <p className="voice-reply-status" role="status" aria-live="polite">Voice matched. AEGIS is preparing an answer…</p>}
 
         {assistantReply && (
           <div style={{ marginTop: '1.5rem', backgroundColor: '#0c121d', padding: '1rem', borderRadius: '6px', border: '1px solid #1c2b48' }}>

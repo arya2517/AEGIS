@@ -10,10 +10,10 @@ AEGIS (Artificial Engineering & General Intelligent System) is a modular, privac
 ┌─────────────────────────────────────────────┐
 │              AEGIS Frontend                  │
 │          React 19 + Vite 8 (JSX)            │
-│  15 pages: Dashboard, Chat, Voice, Vision,  │
-│  Coding, Skills, Devices, Health, Workflow,  │
-│  Tasks, Memory, Permissions, Settings, Log,  │
-│  Account & Security, plus Login & Register  │
+│  Ask AEGIS, Voice, Vision, Coding, Skills,   │
+│  Devices, Health, Workflow, Tasks, Memory,   │
+│  Permissions, Settings, Activity Log,        │
+│  Account & Security, Login & Register        │
 └──────────────────┬──────────────────────────┘
                    │ REST API (/api/v1/)
 ┌──────────────────▼──────────────────────────┐
@@ -131,7 +131,7 @@ See [`.env.example`](.env.example) for all available configuration.
 
 ---
 
-## API Endpoints (44)
+## API Endpoints
 
 ### System
 
@@ -153,6 +153,12 @@ See [`.env.example`](.env.example) for all available configuration.
 |---|---|---|
 | `POST` | `/api/v1/vision/analyze` | Analyze image with prompt (multimodal AI) |
 | `POST` | `/api/v1/vision/ocr` | Extract text/code from image |
+
+### File Analysis
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/api/v1/files/analyze-rar` | Read text and code files from a RAR archive (requires WinRAR on the backend host) |
 
 ### Devices
 
@@ -323,7 +329,7 @@ Comprehensive engineering, architectural, and operational documentation is avail
 | Audit Log | ✅ Working | All actions logged to DB, stats endpoint |
 | Permissions | ✅ Working | Browser permission queries + backend database permissions grant/revoke API |
 | Settings | ✅ Working | Live system telemetry, dynamic AI provider switcher, theme & privacy preferences |
-| Dashboard | ✅ Working | Feature cards, connection status, quick chat |
+| Ask AEGIS | ✅ Working | Chat-first home, conversation history, prompt starters, and file attachments |
 | Coding | ✅ Working | Code input, language selector, AI explanation, debug, tests, and formatted code blocks |
 | Vision | ✅ Working | Multimodal AI vision analysis (Gemini & OpenAI + Mock), OCR text extraction, live camera |
 | Devices | ✅ Working | IoT/smart device discovery, pairing, unpairing, and permission-audited command execution |

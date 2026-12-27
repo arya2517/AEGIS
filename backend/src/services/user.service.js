@@ -1,11 +1,79 @@
 const { generateId, run, getOne } = require('../database/helpers');
 const { hashPassword, verifyPassword, validatePasswordStrength } = require('../utils/password');
 const auditService = require('./audit.service');
+const crypto = require('crypto');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_REGEX = /^[a-zA-Z0-9_\-]{3,30}$/;
 
 class UserService {
+  /** Find an account by Google's verified email, or create a local account. */
+  async findOrCreateGoogleUser({ email, name }) {
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (!EMAIL_REGEX.test(normalizedEmail)) {
+      const err = new Error('Google did not provide a valid email address');
+      err.status = 400; err.code = 'GOOGLE_EMAIL_INVALID';
+      throw err;
+    }
+
+    const configuredOwnerEmail = (process.env.AEGIS_OWNER_EMAIL || '').trim().toLowerCase();
+    const shouldBeOwner = !!configuredOwnerEmail && normalizedEmail === configuredOwnerEmail;
+    const existing = getOne('SELECT id, status, role FROM users WHERE email = ?', [normalizedEmail]);
+    if (existing) {
+      if (existing.status !== 'active') {
+        const err = new Error('This AEGIS account is inactive');
+        err.status = 403; err.code = 'ACCOUNT_INACTIVE';
+        throw err;
+      }
+      if (shouldBeOwner && existing.role !== 'owner') {
+        run('UPDATE users SET role = \'owner\', updated_at = ? WHERE id = ?', [new Date().toISOString(), existing.id]);
+        auditService.logAction({
+          action: 'google_owner_bootstrap',
+          module: 'auth',
+          resourceType: 'user',
+          resourceId: existing.id,
+          result: 'success',
+          userId: existing.id,
+          metadata: { reason: 'configured_owner_email' }
+        });
+      }
+      return this.getUserById(existing.id);
+    }
+
+    const localPart = normalizedEmail.split('@')[0].toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 20);
+    let username = localPart.length >= 3 ? localPart : `google_${crypto.randomBytes(4).toString('hex')}`;
+    if (getOne('SELECT id FROM users WHERE username = ?', [username])) {
+      username = `${username.slice(0, 20)}_${crypto.randomBytes(3).toString('hex')}`;
+    }
+
+    try {
+      const user = await this.register({
+        fullName: typeof name === 'string' ? name : username,
+        email: normalizedEmail,
+        username,
+        password: `Gg1!${crypto.randomBytes(32).toString('hex')}`
+      });
+      if (shouldBeOwner) {
+        run('UPDATE users SET role = \'owner\', updated_at = ? WHERE id = ?', [new Date().toISOString(), user.id]);
+        user.role = 'owner';
+        auditService.logAction({
+          action: 'google_owner_bootstrap',
+          module: 'auth',
+          resourceType: 'user',
+          resourceId: user.id,
+          result: 'success',
+          userId: user.id,
+          metadata: { reason: 'configured_owner_email' }
+        });
+      }
+      return user;
+    } catch (err) {
+      const racedAccount = getOne('SELECT id, status FROM users WHERE email = ?', [normalizedEmail]);
+      if (racedAccount?.status === 'active') return this.getUserById(racedAccount.id);
+      throw err;
+    }
+  }
+
   /**
    * Register a new user account.
    * Enforces validation, hashing, unique constraints, and safe defaults (role: 'user').

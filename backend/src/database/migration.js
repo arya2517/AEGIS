@@ -113,6 +113,15 @@ function runMigrations(db) {
       );
     }
 
+    // An explicitly configured Google owner email may claim the local owner role.
+    const configuredOwnerEmail = (process.env.AEGIS_OWNER_EMAIL || '').trim().toLowerCase();
+    if (configuredOwnerEmail) {
+      db.run(
+        "UPDATE users SET role = 'owner', updated_at = CURRENT_TIMESTAMP WHERE lower(email) = ? AND status = 'active'",
+        [configuredOwnerEmail]
+      );
+    }
+
     db.run('COMMIT');
     logger.info('Database migrations executed successfully');
   } catch (err) {

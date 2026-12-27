@@ -3,8 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 
 const navItems = [
-  { path: '/', label: 'Dashboard', icon: '◉', available: true },
-  { path: '/chat', label: 'Chat', icon: '💬', available: true },
+  { path: '/chat', label: 'Ask AEGIS', icon: '◉', available: true },
   { path: '/voice', label: 'Voice', icon: '🎙', available: true },
   { path: '/skills', label: 'Skills', icon: '⚡', available: true },
   { path: '/coding', label: 'Coding', icon: '⟨/⟩', available: true },
@@ -37,7 +36,7 @@ export default function Sidebar() {
               to={item.path}
               className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
               onClick={() => setIsOpen(false)}
-              end={item.path === '/'}
+              end={item.path === '/chat'}
             >
               <span className="nav-icon">{item.icon}</span>
               <span className="nav-label">{item.label}</span>

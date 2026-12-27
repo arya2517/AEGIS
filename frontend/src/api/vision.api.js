@@ -9,3 +9,8 @@ export async function extractTextFromImage(image, prompt) {
   const res = await apiClient.post('/api/v1/vision/ocr', { image, prompt });
   return res.data;
 }
+
+export async function analyzeRarArchive(archive) {
+  const res = await apiClient.post('/api/v1/files/analyze-rar', { archive });
+  return res.data;
+}
