@@ -104,6 +104,23 @@ describe('AI Providers & AI Service Unit Tests', () => {
       expect(gemini.model).toBeDefined();
       expect(gemini.baseUrl).toContain('googleapis.com');
     });
+
+    it('reports a deterministic provider error for a non-retryable API response', async () => {
+      const gemini = new GeminiProvider();
+      gemini.apiKey = 'mock-gemini-key';
+      const originalFetch = global.fetch;
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 400,
+        json: async () => ({ error: { message: 'invalid request' } })
+      });
+      try {
+        await expect(gemini.chat('hello')).rejects.toThrow('invalid request');
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+      } finally {
+        global.fetch = originalFetch;
+      }
+    });
   });
 
   describe('OpenAI Provider Configuration', () => {
@@ -115,6 +132,23 @@ describe('AI Providers & AI Service Unit Tests', () => {
       await expect(openai.chat('ping')).rejects.toThrow('OpenAI API key not configured');
       await expect(openai.analyzeImage('img')).rejects.toThrow('OpenAI API key not configured');
     });
+
+    it('surfaces HTTP errors without contacting a real OpenAI service', async () => {
+      const openai = new OpenAIProvider();
+      openai.apiKey = 'mock-openai-key';
+      const originalFetch = global.fetch;
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 503,
+        json: async () => ({ error: { message: 'service unavailable' } })
+      });
+      try {
+        await expect(openai.chat('hello')).rejects.toThrow('service unavailable');
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+      } finally {
+        global.fetch = originalFetch;
+      }
+    });
   });
 
   describe('Ollama Provider Configuration', () => {
@@ -123,6 +157,19 @@ describe('AI Providers & AI Service Unit Tests', () => {
       expect(ollama.baseUrl).toBe('http://localhost:11434');
       expect(ollama.model).toBe('llama3.2');
       expect(ollama.isConfigured()).toBe(true);
+    });
+
+    it('maps an unavailable local Ollama service to an actionable error', async () => {
+      const ollama = new OllamaProvider();
+      const originalFetch = global.fetch;
+      const unavailable = new Error('connection refused');
+      unavailable.code = 'ECONNREFUSED';
+      global.fetch = jest.fn().mockRejectedValue(unavailable);
+      try {
+        await expect(ollama.chat('hello')).rejects.toThrow('Ollama is not running');
+      } finally {
+        global.fetch = originalFetch;
+      }
     });
   });
 });

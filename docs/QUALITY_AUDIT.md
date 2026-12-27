@@ -1,96 +1,34 @@
-# AEGIS — Engineering Quality & Defect Audit
+# AEGIS Quality Audit
 
-**Date:** October 25, 2026  
-**Auditor:** Principal Software & QA Engineer  
-**Scope:** Full-stack inspection of `D:\AEGIS` (Backend, Frontend, Database, AI Providers, Middleware, Security, Tests)
+**Review date:** 2026-12-27
+**Scope:** Current backend, frontend, package manifests, tests, and operational docs.
 
----
+## Defects addressed and verified
 
-## 1. Executive Summary
+| Finding | Change | Verification |
+| --- | --- | --- |
+| Concurrent requests could race database initialization | Shared the in-flight initialization promise | Database concurrency and persistence tests |
+| Direct production SPA refresh routes lacked coverage | Added route checks for chat, voice, vision, tasks, account, and auth pages | Backend production-serving tests |
+| Provider rejection paths were under-tested | Added mocked Gemini/OpenAI/Ollama failure cases | Jest provider tests |
+| Chat API errors and route configuration needed regression coverage | Added typed API error and route tests | Frontend Node test runner |
+| Voice similarity accepted degenerate vectors | Treats zero, malformed, mismatched, and non-finite embeddings as no match | Voice utility tests |
+| Vite reported the lazy Transformers chunk over its default threshold | Set a 600 KB warning threshold for the known approximately 578 KB chunk | Vite build completes without the warning |
 
-A comprehensive, line-by-line inspection of the AEGIS repository was conducted across all 14 subsystem modules, backend routes, database schema, AI adapters, and React client components.
+The full backend suite last passed 23 suites and 241 tests. Frontend tests passed 13 tests. Oxlint and the production build passed. See docs/TESTING.md for commands and the live verification details.
 
-Prior to engineering remediation, the codebase contained critical initialization gaps, 4 failing test suites, unhandled model deprecations, missing error recovery pathways, unformatted UI rendering, and frontend compiler warnings.
+## Open defects and limitations
 
-Through systematic diagnosis and root-cause remediation, all 15 backend test suites (114 tests) are passing, the Vite frontend compiles with 0 errors and 0 warnings, ChatGPT-grade Markdown code rendering is active, and the multi-model AI provider cascade is verified.
+- scripts/reset-password.js imports better-sqlite3, which is absent from backend/package.json and backend/package-lock.json. It will fail after a clean npm ci. Recovery by this script is not verified and needs a code fix.
+- A live Gemini chat succeeded after the first model attempt hit its 60-second timeout and a later model attempt returned a reply. Provider latency/fallback behavior remains an operational concern.
+- npm audit during clean lockfile installation reported 9 backend advisories (4 moderate, 3 high, 2 critical) and 4 frontend advisories (1 moderate, 2 high, 1 critical). No automatic dependency update was applied.
+- Browser UI workflows were exercised, but the in-app browser bridge did not expose browser console logs. Console output could not be independently audited.
+- Device discovery/control and health source sync are simulated. Workflow activity must be submitted through the API; no desktop-wide activity collector exists.
+- Voice profile data is stored in browser local storage without AEGIS encryption.
+- Existing backend log files contain older negative-path test errors and earlier database save errors. No equivalent database save failure appeared after the latest restart.
 
----
+## Installation and source hygiene
 
-## 2. Defect Inventory & Root Cause Analysis
-
-### BUG-01 (Severity: Critical) — Unhandled Gemini 2.0 Flash Deprecation & Model Overload
-- **Affected File:** `backend/src/services/providers/gemini.provider.js`
-- **Symptom:** AI chat failed with `[Provider error: This model models/gemini-2.0-flash is no longer available]`, followed by `503 Service Unavailable / High Demand` timeouts during request spikes.
-- **Root Cause:** Google's API decommissioned `gemini-2.0-flash`. Single-candidate calls hung until the 60,000ms timeout abort without trying healthy models.
-- **Fix:** Upgraded primary model to `gemini-3.5-flash` with an automated multi-candidate fallback cascade (`gemini-3.5-flash`, `gemini-3.6-flash`, `gemini-3.7-flash`, `gemini-3.1-flash-lite`, `gemini-3.8-flash`). Added bounded per-candidate timeouts (15s) so overloaded models fail over instantly.
-- **Verification:** Verified via live API queries and unit tests in `providers.test.js`.
-
-### BUG-02 (Severity: High) — Foreign Key Constraint Violations on SQLite Init
-- **Affected Files:** `database/schema.sql`, `backend/src/database/connection.js`
-- **Symptom:** `SQLITE_CONSTRAINT: FOREIGN KEY constraint failed` when inserting initial conversations, memories, or tasks.
-- **Root Cause:** Foreign key `user_id REFERENCES users(id)` was enforced by `PRAGMA foreign_keys = ON`, but the `users` table was initially unseeded.
-- **Fix:** Seeded default user (`id = 'default-user'`) directly in `schema.sql` and `connection.js` on database startup.
-- **Verification:** In-memory test suite and disk database persist records without constraint errors.
-
-### BUG-03 (Severity: High) — Flawed Settings Initialization Returning Empty Object
-- **Affected Files:** `backend/src/services/settings.service.js`, `backend/tests/settings.test.js`
-- **Symptom:** `GET /api/v1/settings` returned `{}` instead of current system settings, failing Jest unit test `expect(res.body.data).toHaveProperty('ai_provider')`.
-- **Root Cause:** `_ensureDefaultSettings()` was called only in the class constructor before the async SQLite database connection resolved. When `getSettings()` was called on a freshly initialized database, `system_settings` was empty.
-- **Fix:** Added `this._ensureDefaultSettings()` trigger inside `getSettings()` and added a reliable default fallback structure if the database read returns an empty set.
-- **Verification:** `tests/settings.test.js` passes (2/2 tests).
-
-### BUG-04 (Severity: High) — Device Control Permission Enforcement in Device Tests
-- **Affected Files:** `backend/src/services/devices.service.js`, `backend/tests/devices.test.js`
-- **Symptom:** `POST /api/v1/devices/:id/command` returned 500 error `Device control permission is denied. Enable it in Permissions.`
-- **Root Cause:** The device service correctly enforces least-privilege security by checking `permissionService.hasPermission('device_control')`. However, the unit test attempted command execution without granting `device_control` first.
-- **Fix:** Updated `tests/devices.test.js` to explicitly test permission grant prior to command dispatch.
-- **Verification:** `tests/devices.test.js` passes (5/5 tests).
-
-### BUG-05 (Severity: Medium) — Test Environment Quota Exhaustion & Network Hanging
-- **Affected Files:** `backend/tests/conversations.test.js`, `backend/tests/setup.js`, `backend/jest.config.js`
-- **Symptom:** Jest test suites took >25s and failed with `Exceeded timeout of 10000 ms` when testing conversation endpoints.
-- **Root Cause:** `tests/conversations.test.js` executed live HTTP calls to Google Gemini without setting `AI_PROVIDER = 'mock'`, triggering Free Tier rate limits (`limit: 20 per day`).
-- **Fix:** Created global test setup `backend/tests/setup.js` and registered it in `jest.config.js` with `setupFiles: ['<rootDir>/tests/setup.js']`. All unit and regression tests now run deterministically using `MockProvider` in <2.5 seconds total.
-- **Verification:** 15 test suites pass in 1.8 seconds.
-
-### BUG-06 (Severity: Medium) — Asynchronous `isConfigured` in Ollama Provider
-- **Affected File:** `backend/src/services/providers/ollama.provider.js`
-- **Symptom:** `ollama.isConfigured()` returned a `Promise` instead of a boolean value, violating the `BaseProvider` contract.
-- **Root Cause:** `isConfigured()` was declared `async` and attempted to ping `/api/tags` directly.
-- **Fix:** Split into synchronous `isConfigured()` (checking baseUrl and model presence) and asynchronous `isAvailable()` for health pinging.
-- **Verification:** `tests/providers.test.js` passes (11/11 tests).
-
-### BUG-07 (Severity: High) — Plain-Text Chat Rendering & Code Flattening
-- **Affected Files:** `frontend/src/components/chat/ChatMessage.jsx`, `frontend/src/App.css`
-- **Symptom:** Code returned by AEGIS was displayed inside a single `<p>` tag without formatting, newlines, syntax highlighting, or copy controls.
-- **Root Cause:** Frontend lacked a Markdown and code parsing engine; HTML paragraph tags collapse whitespace and ignore backtick fences. Backend prompt also encouraged brevity over structure.
-- **Fix:** 
-  1. Built custom `MarkdownRenderer.jsx` with syntax tokenization, language badges, copy-to-clipboard buttons, and auto-beautifier for squashed single-line code.
-  2. Enhanced backend AI system instruction in `gemini.provider.js`, `openai.provider.js`, and `ollama.provider.js` to mandate ChatGPT-style Markdown code blocks.
-- **Verification:** Tested in browser chat interface with live Java code request.
-
-### BUG-08 (Severity: Medium) — Memory Page Category Filter ReferenceError
-- **Affected File:** `frontend/src/pages/MemoryPage.jsx`
-- **Symptom:** Filtering memories by category threw `ReferenceError: category is not defined`.
-- **Root Cause:** Line 21 referenced undefined variable `category` instead of `filterCategory`.
-- **Fix:** Corrected to `await listMemories(filterCategory)`.
-- **Verification:** Oxlint and frontend build pass; category filtering verified.
-
-### BUG-09 (Severity: Low) — React 19 Compiler & Linter Warnings
-- **Affected Files:** `frontend/src/hooks/useChat.js`, `frontend/src/hooks/useVoice.js`, `frontend/src/pages/TasksPage.jsx`, `frontend/src/pages/ActivityLogPage.jsx`, `frontend/src/components/chat/ChatPanel.jsx`
-- **Symptom:** Oxlint reported 21 warnings (ref access during render, impure `Date.now()` calls, synchronous state setters in effects).
-- **Root Cause:** Legacy React patterns incompatible with React 19 compiler optimizations.
-- **Fix:** Refactored ref reads into state, replaced inline `Date.now()` with conditional date formatting, and cleaned unused parameters.
-- **Verification:** Oxlint reports 0 errors and 0 critical warnings.
-
----
-
-## 3. Severity Distribution
-
-| Severity | Total Identified | Total Resolved | Remaining |
-| :--- | :---: | :---: | :---: |
-| **Critical** | 1 | 1 | 0 |
-| **High** | 4 | 4 | 0 |
-| **Medium** | 3 | 3 | 0 |
-| **Low** | 1 | 1 | 0 |
-| **Total** | **9** | **9** | **0** |
+- Both backend and frontend lockfiles are version 3 and installed successfully with npm 10.9.11 in isolated temporary directories using only package.json and package-lock.json.
+- The repository ignores .env files, SQLite databases, build output, dependency folders, logs, backup files, and ACL snapshots.
+- Tracked files were checked for environment files, SQLite files, build output, dependency directories, and backup copies; none were found.
+- No remote push, release, or deployment was performed.

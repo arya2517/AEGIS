@@ -1,189 +1,155 @@
-# AEGIS REST API Specification
+# AEGIS API
 
-**Version:** 1.0.0 (Release Candidate)  
-**Base URL:** `http://localhost:3000`  
-**API Prefix:** `/api/v1`  
-**Content-Type:** `application/json`  
-**Tracing Header:** `X-Request-Id` (UUIDv4 returned on all responses)
+## Base URL and response format
 
----
+Development API base: http://127.0.0.1:3000. The Vite server at http://localhost:5173 forwards /api requests to the backend. Private production uses the backend origin on port 3000.
 
-## 1. Response Envelope Standards
+Successful JSON responses use:
 
-All endpoints adhere to a standardized JSON response envelope:
+    {
+      "success": true,
+      "data": {},
+      "request_id": "..."
+    }
 
-### Success Response Format
-```json
-{
-  "success": true,
-  "data": { ... },
-  "request_id": "9f14d164-c8a9-466f-98b2-3d68e3c9b47a"
-}
-```
+Errors use:
 
-### Error Response Format
-```json
-{
-  "success": false,
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "Human-readable description of error"
-  },
-  "request_id": "9f14d164-c8a9-466f-98b2-3d68e3c9b47a"
-}
-```
+    {
+      "success": false,
+      "error": { "code": "ERROR_CODE", "message": "Description" },
+      "request_id": "..."
+    }
 
----
+The server accepts JSON request bodies up to 10 MB. RAR uploads have an additional 5 MB limit.
 
-## 2. Verified Endpoints Matrix
+## Authentication
 
-### 2.1 System & Health
+Login and registration return an HttpOnly aegis_session cookie. Send credentials with browser requests; the frontend API client uses credentials: include. Most API routes require that session. Authorization: Bearer <key> is also supported when AEGIS_API_KEY is configured; the master key maps to the local default owner. Avoid query-string API keys because URLs can be logged.
 
-| Method | Endpoint | Description | Status Codes |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/` | API service root descriptor and status | `200` |
-| `GET` | `/api/v1/health` | Service uptime and health verification | `200` |
-| `GET` | `/api/v1/system/status` | Comprehensive subsystem telemetry (AI, DB, Voice, Vision, Skills) | `200` |
+Public endpoints: registration, login, Google OAuth start/callback. With no master key, loopback requests can also query root, health, and system status without a session. Logout, profile, and other feature endpoints require authentication. User-owned resources are scoped to the current user.
 
----
+## System and auth routes
 
-### 2.2 Chat & Conversations
+| Method | Path | Request / result |
+| --- | --- | --- |
+| GET | / | AEGIS service JSON; serves the production SPA when HTML is requested and dist exists |
+| GET | /api/v1/health | Health, uptime, timestamp |
+| GET | /api/v1/system/status | Backend, provider, database, voice, vision, skill status |
+| POST | /api/v1/auth/register | fullName, email, username, password, optional confirmPassword; returns user/session and sets cookie (201) |
+| POST | /api/v1/auth/login | identifier or email or username, password, optional rememberMe; sets cookie |
+| GET | /api/v1/auth/google | Redirects to Google when OAuth credentials exist |
+| GET | /api/v1/auth/google/callback | OAuth callback; validates state, exchanges code, and redirects to frontend |
+| POST | /api/v1/auth/logout | Clears current session cookie |
+| GET | /api/v1/auth/me | Current user and session expiry |
+| PUT | /api/v1/auth/profile | displayName, language, timezone, preferences |
+| PUT | /api/v1/auth/password | currentPassword, newPassword, confirmPassword |
 
-| Method | Endpoint | Description | Payload / Params |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/chat` | Send message to active AI model | `{ "message": "string", "conversation_id": "uuid?" }` |
-| `GET` | `/api/v1/conversations` | List conversation threads | `?limit=50` |
-| `POST` | `/api/v1/conversations` | Create a new conversation | `{ "title": "string?" }` |
-| `GET` | `/api/v1/conversations/:id` | Fetch conversation messages | `:id` (UUID) |
-| `DELETE` | `/api/v1/conversations/:id` | Delete conversation thread | `:id` (UUID) |
+## Chat and conversations
 
----
+| Method | Path | Request / result |
+| --- | --- | --- |
+| POST | /api/v1/chat | message required (1-10000 chars), optional conversation_id; returns response, provider, model, conversation_id, message_id, fallback |
+| GET | /api/v1/conversations | List current user's conversations |
+| POST | /api/v1/conversations | Optional title |
+| GET | /api/v1/conversations/:id | Conversation and messages |
+| DELETE | /api/v1/conversations/:id | Deletes the conversation and related messages |
 
-### 2.3 Multimodal Vision
+Example chat request:
 
-| Method | Endpoint | Description | Payload |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/vision/analyze` | Visual scene analysis | `{ "image": "data:image/...;base64,...", "prompt": "string?" }` |
-| `POST` | `/api/v1/vision/ocr` | Optical character text extraction | `{ "image": "data:image/...;base64,..." }` |
+    {
+      "message": "Explain a database index",
+      "conversation_id": "optional-existing-id"
+    }
 
----
+Example response data:
 
-### 2.4 Device Management & IoT
+    {
+      "conversation_id": "id",
+      "message_id": "id",
+      "response": "A database index ...",
+      "provider": "mock",
+      "model": null,
+      "toolUsed": null,
+      "assistant": "AEGIS",
+      "fallback": false
+    }
 
-| Method | Endpoint | Description | Payload |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/devices` | List paired IoT devices | None |
-| `POST` | `/api/v1/devices/discover` | Scan local network for devices | None |
-| `POST` | `/api/v1/devices` | Pair new device | `{ "name": "Plug", "type": "Smart Plug", "network_identifier": "IP" }` |
-| `POST` | `/api/v1/devices/:id/command` | Execute device command | `{ "command": "toggle|set_state", "params": {} }` |
-| `DELETE` | `/api/v1/devices/:id` | Unpair device | `:id` (UUID) |
+## Tasks and memory
 
----
+| Method | Path | Request / result |
+| --- | --- | --- |
+| GET | /api/v1/tasks | Optional status and limit query parameters |
+| POST | /api/v1/tasks | title, optional description, priority, type |
+| GET | /api/v1/tasks/:id | Task |
+| PUT | /api/v1/tasks/:id | Optional title, description, status, priority |
+| POST | /api/v1/tasks/:id/complete | Marks task completed |
+| DELETE | /api/v1/tasks/:id | Deletes task |
+| GET | /api/v1/memories | Optional category and limit |
+| GET | /api/v1/memories/search?q=term | Search current user's memories; q required |
+| POST | /api/v1/memories | content required; optional category, importance, source |
+| GET | /api/v1/memories/:id | Memory |
+| PUT | /api/v1/memories/:id | Optional content, category, importance |
+| DELETE | /api/v1/memories/:id | Soft-deletes memory |
+| DELETE | /api/v1/memories/clear?category=... | Soft-deletes matching memories; category omitted clears all |
 
-### 2.5 Health & Wellness Telemetry
+Examples:
 
-| Method | Endpoint | Description | Payload |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/health-data/summary` | Aggregated wellness dashboard | None |
-| `GET` | `/api/v1/health-data/records` | List telemetry records | `?type=steps&limit=50` |
-| `POST` | `/api/v1/health-data/records` | Log manual health entry | `{ "record_type": "steps", "value": { "count": 5000 }, "source": "manual" }` |
-| `POST` | `/api/v1/health-data/sync` | Sync wearable data source | `{ "source": "Apple Health|Google Fit" }` |
-| `GET` | `/api/v1/health-data/insights` | AI-generated wellness tips | None |
+    POST /api/v1/tasks
+    { "title": "Review notes", "description": "Check the project plan", "priority": "high" }
 
----
+    POST /api/v1/memories
+    { "content": "Prefers concise answers", "category": "preferences", "importance": 0.8 }
 
-### 2.6 Productivity & Workflow Intelligence
+## Skills and settings
 
-| Method | Endpoint | Description | Payload |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/workflow/status` | Monitoring state (enabled/disabled) | None |
-| `POST` | `/api/v1/workflow/toggle` | Toggle tracking state | None |
-| `GET` | `/api/v1/workflow/events` | List recorded desktop events | `?limit=100` |
-| `POST` | `/api/v1/workflow/events` | Log an activity event | `{ "application": "VS Code", "event_type": "coding" }` |
-| `GET` | `/api/v1/workflow/summary` | Productivity Index & breakdown | None |
-| `GET` | `/api/v1/workflow/recommendations` | Workflow intelligence tips | None |
+| Method | Path | Request / result |
+| --- | --- | --- |
+| GET | /api/v1/skills | Built-in skills |
+| GET | /api/v1/skills/:name | Skill metadata |
+| POST | /api/v1/skills/execute | name and optional params; result or 400 execution error |
+| GET | /api/v1/settings | Current system settings |
+| PUT | /api/v1/settings | Settings object; admin/owner only |
 
----
+## Permissions and devices
 
-### 2.7 Skills & Tool Execution
+| Method | Path | Request / result |
+| --- | --- | --- |
+| GET | /api/v1/permissions | Current user's permission states |
+| POST | /api/v1/permissions/:category/grant | Grant a recognized category |
+| POST | /api/v1/permissions/:category/revoke | Revoke a recognized category |
+| POST | /api/v1/permissions/:category/request | Record a permission request |
+| GET | /api/v1/devices | Current user's paired devices |
+| POST | /api/v1/devices/discover | Returns simulated discovery results |
+| POST | /api/v1/devices | name required; optional type, manufacturer, model, network_identifier |
+| GET | /api/v1/devices/:id | Device |
+| DELETE | /api/v1/devices/:id | Unpair device |
+| POST | /api/v1/devices/:id/command | command and optional params; consequential actions such as restart require params.confirmed=true |
 
-| Method | Endpoint | Description | Payload |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/skills` | List registered tools and capabilities | None |
-| `POST` | `/api/v1/skills/execute` | Execute authorized tool | `{ "skill": "calculator|time|system_info", "parameters": {} }` |
+## Vision, files, health, and workflow
 
----
+| Method | Path | Request / result |
+| --- | --- | --- |
+| POST | /api/v1/vision/analyze | image (base64/data URL), optional prompt and mode; returns response/provider/model/fallback |
+| POST | /api/v1/vision/ocr | image, optional prompt; returns extracted text/provider/model |
+| POST | /api/v1/files/analyze-rar | archive (base64 or data URL); maximum 5 MB, requires WinRAR, returns extracted readable text |
+| GET | /api/v1/health-data/summary | Current user's summary; current source values include seeded/simulated data |
+| GET | /api/v1/health-data/records | Optional type and limit |
+| POST | /api/v1/health-data/records | record_type and value required; optional source and recorded_at |
+| POST | /api/v1/health-data/sync | source required; current implementation is not a wearable integration |
+| GET | /api/v1/health-data/insights | Health insights |
+| GET | /api/v1/workflow/status | User's tracking flag and latest recorded event |
+| POST | /api/v1/workflow/toggle | enabled boolean |
+| GET | /api/v1/workflow/events | Optional limit |
+| POST | /api/v1/workflow/events | application required; optional event_type, metadata, started_at, ended_at |
+| GET | /api/v1/workflow/summary | Summary of stored events |
+| GET | /api/v1/workflow/recommendations | Recommendations |
 
-### 2.8 Task Management
+## Audit
 
-| Method | Endpoint | Description | Payload |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/tasks` | List tasks | `?status=pending|completed` |
-| `POST` | `/api/v1/tasks` | Create new task | `{ "title": "string", "priority": "high", "schedule": {} }` |
-| `GET` | `/api/v1/tasks/:id` | Fetch task details | `:id` (UUID) |
-| `PUT` | `/api/v1/tasks/:id` | Update task record | `{ "title": "string?", "status": "string?" }` |
-| `POST` | `/api/v1/tasks/:id/complete`| Mark task as completed | `:id` (UUID) |
-| `DELETE` | `/api/v1/tasks/:id` | Delete task | `:id` (UUID) |
+| Method | Path | Request / result |
+| --- | --- | --- |
+| GET | /api/v1/audit | Optional limit, module, action |
+| GET | /api/v1/audit/stats | Current user's audit statistics |
+| GET | /api/v1/audit/:id | Current user's audit record |
 
----
-
-### 2.9 Memory Management
-
-| Method | Endpoint | Description | Payload |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/memories` | List stored memories | `?category=preferences` |
-| `POST` | `/api/v1/memories` | Store new memory | `{ "content": "string", "category": "preferences" }` |
-| `GET` | `/api/v1/memories/search` | Full-text memory search | `?q=query_string` |
-| `GET` | `/api/v1/memories/:id` | Fetch memory item | `:id` (UUID) |
-| `DELETE` | `/api/v1/memories/:id` | Soft-delete memory | `:id` (UUID) |
-
----
-
-### 2.10 Permissions Management
-
-| Method | Endpoint | Description | Params |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/permissions` | List all subsystem permissions | None |
-| `POST` | `/api/v1/permissions/:category/grant` | Grant subsystem permission | `:category` (e.g. `device_control`) |
-| `POST` | `/api/v1/permissions/:category/revoke`| Revoke subsystem permission | `:category` (e.g. `device_control`) |
-
----
-
-### 2.11 Settings & Runtime Provider Configuration
-
-| Method | Endpoint | Description | Payload |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/settings` | Read current system settings | None |
-| `PUT` | `/api/v1/settings` | Update settings & switch AI provider | `{ "ai_provider": "gemini|mock|openai|ollama", "theme": "dark" }` |
-
----
-
-### 2.12 Audit Logging
-
-| Method | Endpoint | Description | Params |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/audit` | List audit log records | `?module=chat&limit=50` |
-| `GET` | `/api/v1/audit/stats` | Activity summary counts | None |
-
-
----
-
-### 2.13 Multi-User Authentication & Account Management
-
-| Method | Endpoint | Description | Auth Required | Payload |
-| :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/auth/register` | Register new user account & set session cookie | No | `{ "username": "string", "email": "string", "password": "string", "confirmPassword": "string", "fullName": "string?" }` |
-| `POST` | `/api/v1/auth/login` | Authenticate user, rotate session & set cookie | No | `{ "identifier": "username or email", "password": "string", "rememberMe": "boolean?" }` |
-| `GET` | `/api/v1/auth/me` | Fetch active authenticated user profile | Yes (Cookie / Bearer) | None |
-| `PUT` | `/api/v1/auth/profile` | Update operator display name / email | Yes (Cookie / Bearer) | `{ "displayName": "string?", "email": "string?" }` |
-| `PUT` | `/api/v1/auth/password` | Rotate operator security passkey | Yes (Cookie / Bearer) | `{ "currentPassword": "string", "newPassword": "string", "confirmPassword": "string" }` |
-| `POST` | `/api/v1/auth/logout` | Revoke active session in SQLite & clear cookie | Yes (Cookie / Bearer) | None |
-
-#### Authentication Error Codes
-- `UNAUTHORIZED` (401): Request missing valid session cookie or token.
-- `FORBIDDEN` (403): Consequential action not permitted, remote access blocked, or CSRF origin failure.
-- `ACCOUNT_EXISTS` (409): Username or email address is already registered on this instance.
-- `WEAK_PASSWORD` (400): Password fails complexity requirements (8+ chars, upper, lower, number).
-- `PASSWORD_MISMATCH` (400): `password` does not match `confirmPassword`.
-- `INVALID_CREDENTIALS` (401): Generic timing-safe error for bad username, email, or password.
-- `TOO_MANY_REQUESTS` (429): Rate limit exceeded on authentication endpoints (max 20 attempts / 15m).
+Check backend/src/routes and corresponding controllers for exact optional fields and validation. API changes should update these tables and tests.

@@ -55,6 +55,19 @@ describe('Private Production Serving & Environment Hardening', () => {
       expect(res.text).toContain('<div id="root">');
     });
 
+    it.each(['/chat', '/voice', '/vision', '/tasks', '/account', '/login', '/register'])(
+      'serves the SPA entry document for direct navigation to %s',
+      async route => {
+        const res = await request(app)
+          .get(route)
+          .set('Accept', 'text/html,application/xhtml+xml');
+
+        expect(res.status).toBe(200);
+        expect(res.headers['content-type']).toContain('text/html');
+        expect(res.text).toContain('<div id="root">');
+      }
+    );
+
     it('returns 404 JSON for unknown API routes under /api/v1', async () => {
       const res = await request(app)
         .get('/api/v1/unknown-endpoint-404')

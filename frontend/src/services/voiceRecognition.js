@@ -160,11 +160,20 @@ export async function createVoiceEmbedding(blob, onProgress) {
 }
 
 export function averageVoiceEmbeddings(embeddings) {
-  if (!embeddings.length) throw new Error('Record at least one voice sample.');
+  if (!Array.isArray(embeddings) || !embeddings.length) throw new Error('Record at least one voice sample.');
+  const dimensions = embeddings[0]?.length;
+  if (!dimensions || embeddings.some((embedding) => (
+    !Array.isArray(embedding) || embedding.length !== dimensions || embedding.some((value) => !Number.isFinite(value))
+  ))) {
+    throw new Error('Voice samples are inconsistent. Please record them again.');
+  }
   const average = embeddings[0].map((_, index) => (
     embeddings.reduce((sum, embedding) => sum + embedding[index], 0) / embeddings.length
   ));
   const magnitude = Math.sqrt(average.reduce((sum, value) => sum + value * value, 0));
+  if (!Number.isFinite(magnitude) || magnitude === 0) {
+    throw new Error('Voice samples could not be combined. Please record them again.');
+  }
   return average.map((value) => value / magnitude);
 }
 
@@ -196,6 +205,7 @@ export function deleteVoiceProfile(userId) {
 
 export function compareVoiceEmbeddings(left, right) {
   if (!left?.length || left.length !== right?.length) return 0;
+  if (left.some((value) => !Number.isFinite(value)) || right.some((value) => !Number.isFinite(value))) return 0;
   let dot = 0;
   let leftMagnitude = 0;
   let rightMagnitude = 0;
@@ -204,7 +214,10 @@ export function compareVoiceEmbeddings(left, right) {
     leftMagnitude += left[index] ** 2;
     rightMagnitude += right[index] ** 2;
   }
-  return dot / (Math.sqrt(leftMagnitude) * Math.sqrt(rightMagnitude));
+  const denominator = Math.sqrt(leftMagnitude) * Math.sqrt(rightMagnitude);
+  if (!Number.isFinite(denominator) || denominator === 0) return 0;
+  const similarity = dot / denominator;
+  return Number.isFinite(similarity) ? similarity : 0;
 }
 
 export async function transcribeVoiceSample(blob, onProgress) {

@@ -5,6 +5,7 @@ const { runMigrations } = require('./migration');
 
 let db = null;
 let SQL = null;
+let initializationPromise = null;
 
 function initializeSchema(database, dbDir) {
   const schemaPaths = [
@@ -35,6 +36,18 @@ function initializeSchema(database, dbDir) {
  * Creates the database file and runs the schema if needed.
  */
 async function initialize() {
+  if (db) return db;
+  if (initializationPromise) return initializationPromise;
+
+  initializationPromise = initializeDatabase();
+  try {
+    return await initializationPromise;
+  } finally {
+    initializationPromise = null;
+  }
+}
+
+async function initializeDatabase() {
   if (db) return db;
 
   try {

@@ -21,7 +21,25 @@ import MemoryPage from './pages/MemoryPage';
 import PermissionsPage from './pages/PermissionsPage';
 import ActivityLogPage from './pages/ActivityLogPage';
 import SkillsPage from './pages/SkillsPage';
+import { AUTHENTICATED_ROUTES, ROUTES } from './routeConfig';
 import './App.css';
+
+const authenticatedPages = {
+  chat: ChatPage,
+  voice: VoicePage,
+  devices: DevicesPage,
+  health: HealthPage,
+  vision: VisionPage,
+  workflow: WorkflowPage,
+  coding: CodingPage,
+  tasks: TasksPage,
+  memory: MemoryPage,
+  permissions: PermissionsPage,
+  skills: SkillsPage,
+  settings: SettingsPage,
+  account: AccountPage,
+  activity: ActivityLogPage
+};
 
 function AuthenticatedLayout() {
   return (
@@ -46,28 +64,18 @@ function App() {
       <AuthProvider>
         <Routes>
           {/* Public Auth Routes */}
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/register" element={<RegisterPage />} />
+          <Route path={ROUTES.login} element={<LoginPage />} />
+          <Route path={ROUTES.register} element={<RegisterPage />} />
 
           {/* Protected Application Routes */}
           <Route element={<AuthenticatedLayout />}>
-            <Route path="/" element={<Navigate to="/chat" replace />} />
-            <Route path="/chat" element={<ChatPage />} />
-            <Route path="/voice" element={<VoicePage />} />
-            <Route path="/devices" element={<DevicesPage />} />
-            <Route path="/health" element={<HealthPage />} />
-            <Route path="/vision" element={<VisionPage />} />
-            <Route path="/workflow" element={<WorkflowPage />} />
-            <Route path="/coding" element={<CodingPage />} />
-            <Route path="/tasks" element={<TasksPage />} />
-            <Route path="/memory" element={<MemoryPage />} />
-            <Route path="/permissions" element={<PermissionsPage />} />
-            <Route path="/skills" element={<SkillsPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/account" element={<AccountPage />} />
-            <Route path="/activity" element={<ActivityLogPage />} />
+            <Route path={ROUTES.home} element={<Navigate to={ROUTES.chat} replace />} />
+            {AUTHENTICATED_ROUTES.map(({ path, page }) => {
+              const Page = authenticatedPages[page];
+              return <Route key={path} path={path} element={<Page />} />;
+            })}
             {/* Fallback */}
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<Navigate to={ROUTES.home} replace />} />
           </Route>
         </Routes>
       </AuthProvider>

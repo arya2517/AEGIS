@@ -1,311 +1,95 @@
-# AEGIS Setup & Installation Guide
-
-**Version:** 1.0.0 (Release Candidate)  
-**Operating Systems:** Windows 10/11, macOS, Linux
+# AEGIS Setup
 
----
-
-## 1. Prerequisites
+## Prerequisites
 
-- **Node.js:** v18.0.0 or later (v20+ recommended).
-  *Note for Antigravity environment:* AEGIS includes auto-detection for the bundled Node.js runtime located at `%APPDATA%\Antigravity\bin\agy-node.cmd`.
-- **Package Manager:** npm v9+ or pnpm v8+.
-- **Disk Space:** ~500 MB (including Node dependencies and local SQLite storage).
-- **Web Browser:** Google Chrome, Microsoft Edge, Brave, or Mozilla Firefox.
-
----
-
-## 2. Local Development Operation
-
-Local development mode uses the Vite dev server with Hot Module Replacement (HMR) for the frontend alongside the Express backend API.
-
-### Starting in Development Mode
-Launch using the batch script:
-```bat
-start-aegis.bat
-```
-Or via PowerShell:
-```powershell
-.\scripts\start.ps1
-```
-
-This launches:
-1. **Backend Server:** `http://127.0.0.1:3000` (Express API)
-2. **Frontend Dev Server:** `http://127.0.0.1:5173` (Vite dev server with HMR)
-3. Opens browser automatically to `http://localhost:5173`.
-
-### Stopping Development Mode
-Press `Ctrl+C` in the respective command windows.
-
----
+- Windows 10/11, macOS, or Linux.
+- Node.js 20.19+ or 22.12+; Vite 8 requires one of these supported ranges.
+- npm 9+ (npm 10 recommended). Backend and frontend each have a version 3 package-lock.json.
+- WinRAR is optional, only for RAR analysis.
 
-## 3. Private Production Workstation Operation
-
-Private production mode eliminates development servers, pre-compiles frontend assets (`frontend/dist`), and serves both the user interface and the API through a single, hardened, loopback-bound Express process with process supervision and automatic crash recovery.
-
-### 3.1 Architecture Overview
-- **Single-Origin URL:** `http://127.0.0.1:3000` (serves both UI and `/api/v1/*`).
-- **Compiled Assets:** Pre-built with `vite build` to `frontend/dist/`.
-- **SPA Routing:** Client-side routes (`/chat`, `/tasks`, `/settings`, `/login`, etc.) are served via Express fallback on page refresh.
-- **Process Supervisor:** `scripts/supervise-private.ps1` monitors the server, auto-restarts on unexpected crashes, and limits restarts to 5 per 60 seconds to prevent crash loops.
-- **Graceful Shutdown:** Intercepts `Ctrl+C` (SIGINT/SIGTERM), gracefully closes active sockets, and exits cleanly.
-
-### 3.2 Starting in Private Production Mode
-Launch using the one-click batch launcher:
-```bat
-start-private-production.bat
-```
-
-Or via PowerShell:
-```powershell
-.\scripts\start.ps1 -Production
-```
-
-The supervisor will:
-1. Verify `frontend/dist/index.html` exists (automatically compiling via `vite build` if missing).
-2. Set `NODE_ENV=production`, `PORT=3000`, `HOST=127.0.0.1`.
-3. Validate all environment variables on boot (logging zero credentials).
-4. Launch the supervised backend process and monitor its lifecycle.
-5. Open your default web browser to `http://127.0.0.1:3000`.
-
-### 3.3 Stopping and Restarting
-- **Safe Stop:** Press `Ctrl+C` in the supervisor console window. The supervisor will signal `SIGINT` to the backend, closing HTTP connections within a 10-second window.
-- **Restart:** Simply rerun `start-private-production.bat` or `.\scripts\start.ps1 -Production`.
-
-### 3.4 Read-Only Deployment Health Check
-Verify the operational health of frontend assets, backend server, database integrity, and authentication security gate without modifying any data:
+## Clean install on Windows
 
-```powershell
-.\scripts\health-check.ps1
-```
-Or with Node:
-```bash
-node scripts/health-check.js
-```
+Open PowerShell in the cloned project folder. Replace D:\AEGIS if you used another folder.
 
-This utility performs 5 non-destructive checks:
-1. Verifies compiled frontend distribution (`frontend/dist/index.html`).
-2. Runs in-memory `PRAGMA integrity_check` on `database/aegis.sqlite`.
-3. Probes `GET /api/v1/health` for uptime and service health.
-4. Checks subsystem status at `GET /api/v1/system/status`.
-5. Verifies authentication gate enforcement (`GET /api/v1/auth/me` returns HTTP 401).
+    cd D:\AEGIS
+    if (-not (Test-Path backend\.env)) { Copy-Item .env.example backend\.env }
 
-### 3.5 Safe Database Restore Procedure
-To restore the live database from a verified backup checkpoint:
+If backend/.env already exists, keep it and edit it rather than replacing it. Set a strong unique AEGIS_ADMIN_PASSWORD before the first database initialization. On a fresh database, leaving it unset generates a random owner passkey that is not printed.
 
-> [!CAUTION]
-> Restoring a database file while the AEGIS backend is running can corrupt the SQLite database. The restore tool automatically verifies the server is offline before proceeding.
-
-```bash
-# 1. Stop AEGIS server if running (Ctrl+C)
+Install from both committed npm lockfiles:
 
-# 2. List available verified backups:
-node scripts/restore-backup.js
+    cd D:\AEGIS\backend
+    npm ci
 
-# 3. Restore from a specific checkpoint:
-node scripts/restore-backup.js aegis_remediation_checkpoint_20261026_182300.sqlite
-```
+    cd D:\AEGIS\frontend
+    npm ci
 
-The restore script:
-1. Rejects execution if AEGIS is actively listening on port 3000.
-2. Runs `PRAGMA integrity_check` on the backup file before touching live storage.
-3. Creates a pre-restore safety copy of the current live database (`database/backups/aegis_pre_restore_safety_<timestamp>.sqlite`).
-4. Replaces `database/aegis.sqlite` with the validated backup.
-5. Verifies post-restore disk integrity.
+No root-level package.json is used. npm ci was verified against temporary copies of both manifests and lockfiles with npm 10.9.11.
 
-### 3.6 Configuring Automatic Startup on Windows Reboot
-To configure AEGIS to launch automatically when you log into Windows:
+## Configure
 
-#### Option A: Windows Startup Folder (Recommended for Workstations)
-1. Press `Win + R`, type `shell:startup`, and press Enter.
-2. Right-click inside the folder, select **New > Shortcut**.
-3. Browse to `D:\AEGIS\start-private-production.bat`.
-4. Name the shortcut `AEGIS Assistant` and click **Finish**.
+The root .env.example is the canonical backend template. Copy it to backend/.env. The default AI provider is mock, which needs no key and returns placeholder responses.
 
-#### Option B: Windows Task Scheduler
-```powershell
-$action = New-ScheduledTaskAction -Execute "D:\AEGIS\start-private-production.bat"
-$trigger = New-ScheduledTaskTrigger -AtLogOn
-Register-ScheduledTask -Action $action -Trigger $trigger -TaskName "AEGIS-Private-Production" -Description "Starts AEGIS Private Production Supervisor on Logon"
-```
+For a real provider, edit backend/.env:
 
----
+- Gemini: AI_PROVIDER=gemini and GEMINI_API_KEY.
+- OpenAI: AI_PROVIDER=openai and OPENAI_API_KEY.
+- Ollama: AI_PROVIDER=ollama, then run Ollama separately and configure OLLAMA_BASE_URL and OLLAMA_MODEL.
 
-## 4. Manual Installation & Configuration
+Optional Google sign-in requires GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI. The redirect URL registered at Google must exactly equal the configured value, normally http://localhost:3000/api/v1/auth/google/callback.
 
-### Step 1: Configure Environment Variables
+The database defaults to database/aegis.sqlite under the repository root. Set DB_PATH only when you want another location, and prefer an absolute path. Avoid storing a live database under a synchronized or public folder.
 
-Create the backend environment file from the provided template:
+Development defaults: backend 127.0.0.1:3000; Vite frontend localhost:5173. Vite proxies /api to port 3000. Normally no frontend .env file is needed. If setting VITE_API_URL, put it in frontend/.env, not backend/.env.
 
-```bash
-cd backend
-copy .env.example .env    # Windows CMD
-# or: cp .env.example .env # PowerShell / Linux / macOS
-```
+## Start in development
 
-Edit `backend/.env` to configure your preferred settings:
+Use two PowerShell windows from D:\AEGIS.
 
-```ini
-PORT=3000
-NODE_ENV=development
-CORS_ORIGIN=http://localhost:5173
-LOG_LEVEL=info
+Backend:
 
-# Active AI Provider: 'gemini', 'openai', 'ollama', or 'mock'
-AI_PROVIDER=gemini
-AI_TIMEOUT_MS=60000
+    cd D:\AEGIS\backend
+    npm run dev
 
-# Google Gemini Configuration
-GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-3.5-flash
+Frontend:
 
-# OpenAI Configuration (Optional)
-OPENAI_API_KEY=
-OPENAI_MODEL=gpt-4o-mini
+    cd D:\AEGIS\frontend
+    npm run dev
 
-# Ollama Local LLM Configuration (Optional)
-OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=llama3.2
+Open http://localhost:5173. Stop each process with Ctrl+C. The backend package also provides npm start for a non-watching server. The frontend package provides npm run build and npm run preview.
 
-# Database Location
-DB_PATH=../database/aegis.sqlite
-```
+The repository launcher starts both development processes:
 
-> [!NOTE]
-> AEGIS runs 100% offline out-of-the-box in `AI_PROVIDER=mock` mode without requiring any external API keys or credit cards.
+    cd D:\AEGIS
+    .\scripts\start.ps1
 
-### Step 2: Install Backend Dependencies
+The launcher opens the browser. On Windows, start-aegis.bat is also provided.
 
-```bash
-cd backend
-npm install
-```
+## Verify
 
-### Step 3: Install Frontend Dependencies
+    Invoke-RestMethod http://127.0.0.1:3000/api/v1/health
+    Invoke-RestMethod http://127.0.0.1:3000/api/v1/system/status
 
-```bash
-cd ../frontend
-npm install
-```
+Health probes are loopback-accessible without login when no AEGIS_API_KEY is configured. Normal feature routes require sign-in.
 
-### Step 4: Start Backend Server
+## Private production mode
 
-```bash
-cd ../backend
-node src/server.js
-# Or with nodemon: npm run dev
-```
+From PowerShell:
 
-The backend server initializes SQLite at `database/aegis.sqlite` automatically and listens on `http://127.0.0.1:3000` (loopback only).
+    cd D:\AEGIS
+    .\scripts\start.ps1 -Production
 
-### Step 5: Start Frontend Server
+The supervisor builds the frontend if frontend/dist/index.html is missing and runs one backend process serving the compiled UI and API at http://127.0.0.1:3000. This mode remains loopback-bound. It is not a public deployment setup.
 
-In a new terminal window:
+Check the deployment with:
 
-```bash
-cd frontend
-npm run dev
-```
+    node scripts/health-check.js
 
-Access the application in your browser at `http://localhost:5173`.
+## Troubleshooting
 
----
-
-## 4. Docker Deployment
-
-AEGIS provides multi-stage container orchestration via Docker Compose:
-
-```bash
-cd docker
-docker-compose up --build
-```
-
-- **Frontend:** `http://localhost:5173`
-- **Backend:** `http://localhost:3000`
-- **Database Volume:** Persisted in `database_data` named volume.
-
----
-
-## 5. Running Automated Tests
-
-To run the complete 15-suite automated test matrix:
-
-```bash
-cd backend
-npm test
-```
-
-To run integration tests specifically:
-
-```bash
-cd backend
-node node_modules/jest/bin/jest.js tests/integration.test.js
-```
-
----
-
-## 6. Troubleshooting Common Issues
-
-### Issue: Brave Browser Speech Recognition Fails
-- **Symptom:** `Speech recognition network error` when using microphone on Voice or Chat pages.
-- **Cause:** Brave shields block Google's Web Speech API cloud endpoints by default for privacy.
-- **Solution:** 
-  1. Use Text-to-Speech (TTS) which runs 100% locally in Brave.
-  2. Or enable Google speech services in `brave://settings/privacy`.
-  3. Or access AEGIS via Google Chrome or Microsoft Edge.
-
-### Issue: Port 3000 or 5173 Already in Use
-- Change `PORT` in `backend/.env` to an open port (e.g. `3001`).
-- Update `VITE_API_URL=http://localhost:3001` in `frontend/.env` or client config.
-
-### Issue: PowerShell Execution Policy Restrictions
-- If `.\scripts\start.ps1` is blocked by PowerShell execution policies, run:
-  ```powershell
-  Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-  .\scripts\start.ps1
-  ```
-
-
----
-
-## 7. Operator Account Setup & Multi-User Management
-
-### 7.1 Initial Administrator Account & Provisioning
-Upon initial installation or schema migration:
-- **Environment Password:** Set `AEGIS_ADMIN_PASSWORD` in `backend/.env` before initial start.
-- **Secure Fallback:** If `AEGIS_ADMIN_PASSWORD` is omitted, AEGIS automatically generates a one-time random 32-character hexadecimal passkey and logs a warning with instructions. No hardcoded default credentials (such as `Admin123!`) exist anywhere in the codebase.
-- **Web UI Setup:** You may also navigate to `http://localhost:5173/register` to create a new operator account directly in the browser.
-
-### 7.2 Database Security at Rest & Backup Encryption (SEC-08)
-- **At-Rest Encryption:** By default, AEGIS persists its SQLite database (`database/aegis.sqlite`) as a standard local SQLite database file unencrypted at the file format level.
-- **Operating System Full-Disk Encryption:** For security in multi-user or shared environments, it is strongly recommended to store the AEGIS project on an encrypted volume:
-  - **Windows:** Enable **BitLocker Drive Encryption** on the drive containing AEGIS (`D:\` or `%SystemDrive%`).
-  - **Linux:** Mount the data directory on a **LUKS** encrypted volume (`dm-crypt`).
-  - **macOS:** Enable **FileVault** on the system storage drive.
-- **Directory Permissions:** Restrict file access to the AEGIS database and backup directories (`D:\AEGIS\database` and `D:\AEGIS\database\backups`):
-  - On Windows: `icacls D:\AEGIS\database /inheritance:r /grant:r "%USERNAME%:(OI)(CI)F"`
-  - On Linux/macOS: `chmod 700 D:/AEGIS/database`
-- **Database Backups:** Checkpoint backups created before migrations or maintenance are saved in `database/backups/`. Ensure backup archives are transferred to encrypted storage destinations.
-
-### 7.3 Local Terminal Password Reset Utility & Safe Account Recovery (SEC-13)
-If you forget your operator passkey or need to rotate credentials without access to the web UI, use the local terminal recovery tool:
-
-```bash
-# Syntax: node scripts/reset-password.js <username_or_email> [new_password]
-node scripts/reset-password.js admin "MyNewSecurePasskey2026!"
-```
-This utility:
-1. Validates strict password complexity requirements.
-2. Hashes the new password using Scrypt ($N=16384, r=8, p=1$) with a fresh 16-byte random salt.
-3. Updates SQLite and immediately revokes all active sessions for that account to prevent session hijacking.
-4. Records an audit log event (`cli_password_reset`) for traceability.
-5. **Security Note:** This tool requires local physical or shell access to the host machine. AEGIS intentionally avoids exposing a public unauthenticated password-reset endpoint over the network without a verified email or SMS recovery provider.
-
-### 7.4 Migrating Legacy Data to a Specific User Account
-If you had existing tasks, memories, or conversations under `default-user` and wish to transfer them to your personal operator account:
-
-```bash
-# Syntax: node scripts/migrate-legacy-user.js <target_user_id_or_username>
-node scripts/migrate-legacy-user.js aryas
-```
-All tasks, conversations, memories, devices, and permissions will be safely associated with the target user while maintaining referential integrity.
+- npm is not recognized: install Node.js from nodejs.org and reopen the terminal; verify node --version and npm --version.
+- EADDRINUSE on 3000 or 5173: stop the existing AEGIS process or change backend PORT and the Vite port/proxy together.
+- First owner password was not set: set AEGIS_ADMIN_PASSWORD before initial database setup. The current reset-password.js script imports better-sqlite3, which is absent from the committed backend dependencies, so it does not work after a clean npm ci. This is a known defect tracked in docs/QUALITY_AUDIT.md.
+- Google login returns not_configured: set both client ID and client secret and confirm the callback URL exactly.
+- Gemini is slow or rate-limited: AEGIS tries model fallbacks; provider retries may make responses slower. Check backend/logs/aegis.log and system status.
+- RAR text analysis unavailable: install WinRAR on the backend host. Only supported readable text/code entries are extracted.

@@ -1,79 +1,59 @@
-# AEGIS Automated Testing & Verification Report
+# AEGIS Testing
 
-**Version:** 1.3.0 (Production Release — Private Workstation Hardening & Serving Verified)  
-**Test Framework:** Jest v29.7.0 + Supertest v7.1.0  
-**Status:** 🟢 **100% Passing (19 Suites, 188 Tests)**  
-**Execution Duration:** ~11.8 seconds  
-**Regression Suites:** 0 Failures  
+## Commands
 
----
+Use Node.js 20.19+ or 22.12+ and npm. Each package has its own package-lock.json.
 
-## 1. Test Architecture & Design Principles
+Clean installation:
 
-To ensure zero flaky tests, instantaneous execution, and protection against burning paid or rate-limited API quotas, the automated test environment adheres strictly to these principles:
+    cd D:\AEGIS\backend
+    npm ci
+    cd ..\frontend
+    npm ci
 
-1. **Deterministic Test Isolation:** The global test setup (`backend/tests/setup.js`) automatically configures `NODE_ENV=test`, `AI_PROVIDER=mock`, `LOG_LEVEL=error`, and `DB_PATH=:memory:`.
-2. **Zero External Network Dependencies:** No unit or regression tests invoke external internet APIs (Google Gemini, OpenAI, or Ollama daemons). Mocks and simulated provider adapters guarantee 100% offline test execution.
-3. **In-Memory SQLite Database:** Automated tests run against clean in-memory SQLite instances with foreign keys enforced (`PRAGMA foreign_keys = ON`), guaranteeing test isolation and zero disk contamination.
-4. **Fast Regression Cycle:** The complete 159-test matrix executes in ~8 seconds.
-5. **Separate Live Verification Layer:** Real network calls, live Gemini inference, and disk persistence are tested in dedicated verification scripts (`scripts/verify-live-workflows.js`, `scripts/test-flow.js`, and `scripts/verify-persistence.js`).
+Backend tests:
 
----
+    cd D:\AEGIS\backend
+    npm test -- --runInBand
 
-## 2. Test Execution Command
+Frontend tests and checks:
 
-Run the entire backend test suite:
+    cd D:\AEGIS\frontend
+    npm test
+    npm run lint
+    npm run build
 
-```powershell
-powershell -ExecutionPolicy Bypass -File D:\AEGIS\scripts\test.ps1
-```
+## Latest recorded results
 
-Or via direct Jest runner:
-```bash
-cd backend
-npm test
-```
+The complete backend suite last passed 23 Jest suites and 241 tests. Frontend Node tests passed 13 tests across four files. Oxlint and Vite production build passed. The build emits a lazy Transformers runtime chunk of about 578 KB raw and 164 KB gzip; Vite's warning threshold is set to 600 KB.
 
-Command executed internally:
-```bash
-node node_modules/jest/bin/jest.js --runInBand --detectOpenHandles
-```
+The two package lockfiles were copied alone into temporary clean directories and installed successfully with npm 10.9.11 via the available pnpm launcher. The project uses npm and package-lock.json; pnpm-lock.yaml is not used.
 
----
+## Coverage
 
-## 3. Verified Test Suite Inventory (159 Tests)
+| Area | Coverage |
+| --- | --- |
+| Startup | Root, health, system status, environment validation, production static serving and direct SPA routes |
+| Database | Schema initialization, concurrent initialization, in-memory tests, file persistence |
+| Chat and providers | Validation, success/failure, conversation persistence, Gemini/OpenAI/Ollama adapter failure behavior, mock fallback |
+| Tasks and memory | CRUD, validation, filtering, search, persistence, user isolation |
+| Skills and permissions | Built-in skills, calculator safety, grants/revocation, role enforcement and device confirmation |
+| Authentication | Registration, login, session cookies, CSRF, account isolation, Google OAuth state/cancellation/failures |
+| Frontend | Route configuration, SPA and proxy smoke test, chat API behavior, voice-profile utilities and malformed embeddings |
 
-| Test Suite | File | Tests | Duration | Coverage Focus |
-| :--- | :--- | :---: | :---: | :--- |
-| **Production Serving & Hardening** | `tests/production-serving.test.js` | 9 | 728ms | Static compiled asset serving from `frontend/dist`, SPA client routing fallback on refresh, startup environment variable validation, and sanitized configuration summaries |
-| **Security Remediation Gate** | `tests/remediation.test.js` | 20 | 1.3s | Dedicated regression suite covering SEC-01 through SEC-13: No hardcoded Admin123! password, per-user permission isolation with default-deny, global settings RBAC (HTTP 403 on regular users), workflow event isolation, cryptographic session verifier (lookupId.secret with SHA-256 hash in SQLite), CSRF Origin/Referer/CustomHeader validation, server-enforced idle expiry (60m), credential-free audit logs, Cache-Control: no-store on sensitive routes, and duplicate registration constraint translation to HTTP 409 ACCOUNT_EXISTS |
-| **Authentication & Sessions** | `tests/auth.test.js` | 26 | 1.5s | User registration, password validation, duplicate rejection, role escalation prevention, login with email/username, timing-safe error responses, session cookies (HttpOnly, SameSite), CSRF origin defense, multi-user BOLA isolation between users, session revocation on logout |
-| **Full System Integration** | `tests/integration.test.js` | 21 | 25ms | End-to-end integration across all 12 modules |
-| **Security & Authorization** | `tests/security.test.js` | 20 | 48ms | Helmet, CORS, RateLimiter, loopback rejection, BOLA task/conv/memory isolation, parameter sanitization, device confirmation, simulation flags, timing-safe equality |
-| **Password Cryptography** | `tests/password.test.js` | 3 | 374ms | Scrypt hashing ($N=16384, r=8, p=1$), salt generation, constant-time verification, complexity criteria |
-| **AI Providers & Failover** | `tests/providers.test.js` | 11 | 24ms | Mock, Gemini, OpenAI, Ollama, dynamic switching, fallback |
-| **Chat & Input Validation** | `tests/chat.test.js` | 10 | 38ms | Message length, whitespace, empty body, request ID, mock |
-| **Skills & Tools** | `tests/skills.test.js` | 10 | 28ms | Discovery, recursive-descent calculator, powers/parens, division by zero, time, system info |
-| **Task Management** | `tests/tasks.test.js` | 9 | 42ms | Task CRUD, status filters, completion, 404 handling, user scoping |
-| **Memory & Audit Logs** | `tests/memory-audit.test.js` | 9 | 36ms | Memory categorization, search, soft deletion, audit logs, user scoping |
-| **Conversations** | `tests/conversations.test.js` | 8 | 34ms | Thread creation, retrieval, deletion, message continuation, user scoping |
-| **Device Management** | `tests/devices.test.js` | 6 | 39ms | Pairing, network discovery, permission enforcement, command toggle, revocation rejection, simulation flags |
-| **Workflow & Productivity** | `tests/workflow.test.js` | 5 | 22ms | Monitoring toggle, event logging, Productivity Index calculation |
-| **Health Telemetry** | `tests/health.test.js` | 5 | 18ms | Health check, subsystem status, X-Request-Id validation |
-| **Health Data Records** | `tests/healthData.test.js` | 4 | 20ms | Telemetry aggregation, manual logging, source sync, AI insights |
-| **Multimodal Vision** | `tests/vision.test.js` | 3 | 24ms | Base64 payload validation, scene analysis, OCR extraction |
-| **Permissions API** | `tests/permissions.test.js` | 3 | 25ms | Permission list, grant, revoke, audit log integration |
-| **System Settings** | `tests/settings.test.js` | 2 | 224ms | System settings read, runtime provider update |
+## Live verification notes
 
-**Total Tests:** **159 passing (17 suites, 0 failing)**
+- Backend npm run dev and npm start scripts, plus frontend npm run dev, were launched through npm 10.9.11 on isolated test ports and health-checked. The regular development servers were also restarted on their documented ports.
+- Gemini was configured in the live local environment. Chat returned a response after the first model attempt timed out at 60 seconds and a later attempt succeeded. Cloud-provider behavior is network-dependent.
+- Authenticated browser task creation/completion, refresh, backend restart persistence, delete, and memory create/search/soft-delete were exercised. Temporary task and memory content was removed or soft-deleted.
+- The browser bridge did not expose a console-log reader, so browser console errors could not be independently audited. The real browser UI loaded and showed Connected after restart.
+- Existing backend logs contain historical negative-path test errors and earlier database-save failures. No database-save error was observed after the latest backend restart. A startup advisory is logged when AEGIS_ADMIN_PASSWORD is unset on initial database setup.
 
----
+## Limitations and findings
 
-## 4. End-to-End Live Verification Scripts
-
-| Script | Purpose | Execution Result |
-| :--- | :--- | :--- |
-| `scripts/verify-live-workflows.js` | Full live user workflow with registration, session cookie validation, live Gemini query, task/memory CRUD, permissions, and logout | 🟢 100% Passed (7 phases) |
-| `scripts/test-flow.js` | 7-stage end-to-end integration with live Gemini inference and conversation history persistence | 🟢 100% Passed (7 stages) |
-| `scripts/verify-persistence.js` | Direct disk verification of SQLite database tables, users, devices, and audit records | 🟢 Verified (266,240 bytes) |
-| `scripts/scan-secrets.js` | Codebase scan across 193 files for committed API keys or passwords | 🟢 0 secrets found |
+- There is no project-installed Playwright/Cypress browser test framework. The Node smoke test exercises a real Vite server, Express app, and API proxy but does not automate browser rendering.
+- The private production supervisor was not launched during this check because it binds the already-running local port 3000. Its static-serving and direct SPA routes are covered by backend tests, but supervisor startup itself remains unverified here.
+- Google, OpenAI, and Ollama live credentials/services are not used in automated tests.
+- Physical device discovery/control, wearable sync, OS-wide workflow collection, and browser console capture are not covered by automated tests.
+- npm audit reported dependency advisories during the clean install check: backend 9 (4 moderate, 3 high, 2 critical), frontend 4 (1 moderate, 2 high, 1 critical). These require dependency review; no automatic audit fix was applied.
+- The reset-password CLI script imports better-sqlite3, which is not listed in backend/package.json or its lockfile. It therefore cannot run after the documented clean install until its database adapter or dependency is corrected.
