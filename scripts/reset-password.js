@@ -1,90 +1,111 @@
 /**
- * AEGIS Local Terminal Passkey Reset Utility
- * Usage: node scripts/reset-password.js <username_or_email> [new_password]
- * 
- * Safely resets an operator's passkey using Scrypt hashing directly
- * against the local SQLite database.
+ * Reset a local AEGIS account password and revoke its active sessions.
+ *
+ * Usage:
+ *   node scripts/reset-password.js <username_or_email>
+ *   $env:AEGIS_RESET_PASSWORD = '...'; node scripts/reset-password.js <username_or_email>
+ *
+ * A generated password is printed once when AEGIS_RESET_PASSWORD is unset.
  */
 
 const path = require('path');
 const crypto = require('crypto');
-const Database = require('better-sqlite3');
+const projectRoot = path.resolve(__dirname, '..');
+const backendDirectory = path.join(projectRoot, 'backend');
+
+require(require.resolve('dotenv', { paths: [backendDirectory] })).config({
+  path: path.join(backendDirectory, '.env')
+});
+
+const { initialize, getDatabase, saveToDisk, close } = require('../backend/src/database/connection');
 const { hashPassword, validatePasswordComplexity } = require('../backend/src/utils/password');
 
 const identifier = process.argv[2];
-let newPassword = process.argv[3];
 
-if (!identifier) {
-  console.error('\nUsage: node scripts/reset-password.js <username_or_email> [new_password]\n');
-  process.exit(1);
-}
-
-const dbPath = process.env.DB_PATH
-  ? path.resolve(__dirname, '..', process.env.DB_PATH)
-  : path.resolve(__dirname, '..', 'database', 'aegis.sqlite');
-
-console.log(`\n[AEGIS SECURITY] Connecting to database: ${dbPath}`);
-const db = new Database(dbPath);
-db.pragma('journal_mode = WAL');
-
-async function main() {
+function readSingleRow(database, sql, values) {
+  const statement = database.prepare(sql);
   try {
-    const user = db.prepare(
-      'SELECT id, username, email FROM users WHERE username = ? OR email = ?'
-    ).get(identifier, identifier);
-
-    if (!user) {
-      console.error(`[-] Error: User "${identifier}" not found in database.`);
-      process.exit(1);
-    }
-
-    if (!newPassword) {
-      // Generate a secure random password if none provided
-      newPassword = `Aegis-${crypto.randomBytes(6).toString('hex')}!`;
-      console.log(`[i] No password provided. Generated secure passkey.`);
-    } else {
-      const validation = validatePasswordComplexity(newPassword);
-      if (!validation.valid && !validation.isValid) {
-        console.error(`[-] Password complexity error: ${validation.errors.join(', ')}`);
-        process.exit(1);
-      }
-    }
-
-    const newHash = await hashPassword(newPassword);
-
-    db.prepare('UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
-      .run(newHash, user.id);
-
-    // Invalidate all existing sessions for this user for security
-    const result = db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
-
-    // SEC-13: Record security audit event for CLI password reset
-    try {
-      const auditId = crypto.randomUUID();
-      const nowIso = new Date().toISOString();
-      db.prepare(`
-        INSERT INTO audit_logs (id, user_id, action, module, resource_type, resource_id, result, metadata, created_at)
-        VALUES (?, ?, 'cli_password_reset', 'security', 'user', ?, 'success', ?, ?)
-      `).run(
-        auditId,
-        user.id,
-        user.id,
-        JSON.stringify({ triggered_by: 'cli_terminal', operator: user.username }),
-        nowIso
-      );
-    } catch {
-      // ignore if audit table schema differs
-    }
-
-    console.log(`\n[✔] Successfully reset passkey for operator: ${user.username} (${user.email})`);
-    console.log(`    Revoked ${result.changes} active session(s).`);
-    console.log(`    New Passkey: ${newPassword}\n`);
-  } catch (err) {
-    console.error('[-] Reset failed:', err.message);
-    process.exit(1);
+    statement.bind(values);
+    return statement.step() ? statement.getAsObject() : null;
   } finally {
-    db.close();
+    statement.free();
   }
 }
 
-main();
+async function main() {
+  if (!identifier || process.argv.length > 3) {
+    throw new Error('Usage: node scripts/reset-password.js <username_or_email>');
+  }
+
+  const configuredPath = process.env.DB_PATH;
+  const databasePath = configuredPath
+    ? (path.isAbsolute(configuredPath) ? configuredPath : path.resolve(projectRoot, configuredPath))
+    : path.join(projectRoot, 'database', 'aegis.sqlite');
+  process.env.DB_PATH = databasePath;
+
+  const fs = require('fs');
+  if (!fs.existsSync(databasePath)) {
+    throw new Error(`Database not found at ${databasePath}. Start AEGIS once to initialize it.`);
+  }
+
+  const database = await initialize();
+  if (!database) throw new Error('AEGIS database could not be initialized.');
+
+  try {
+    const user = readSingleRow(
+      database,
+      'SELECT id, username, email FROM users WHERE username = ? OR email = ?',
+      [identifier, identifier]
+    );
+    if (!user) throw new Error(`User "${identifier}" was not found.`);
+
+    const generated = !process.env.AEGIS_RESET_PASSWORD;
+    const newPassword = generated
+      ? `Aegis-${crypto.randomBytes(18).toString('hex')}!`
+      : process.env.AEGIS_RESET_PASSWORD;
+    const validation = validatePasswordComplexity(newPassword);
+    if (!validation.valid) throw new Error(`Password does not meet requirements: ${validation.errors.join(', ')}`);
+
+    const newHash = await hashPassword(newPassword);
+    const now = new Date().toISOString();
+    const activeSessions = readSingleRow(
+      database,
+      'SELECT COUNT(*) AS count FROM sessions WHERE user_id = ?',
+      [user.id]
+    );
+
+    database.run('BEGIN TRANSACTION');
+    try {
+      database.run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [newHash, now, user.id]);
+      database.run('DELETE FROM sessions WHERE user_id = ?', [user.id]);
+      database.run(
+        `INSERT INTO audit_logs (id, user_id, action, module, resource_type, resource_id, result, metadata, created_at)
+         VALUES (?, ?, 'cli_password_reset', 'security', 'user', ?, 'success', ?, ?)`,
+        [
+          crypto.randomUUID(),
+          user.id,
+          user.id,
+          JSON.stringify({ triggered_by: 'cli_terminal', operator: user.username }),
+          now
+        ]
+      );
+      database.run('COMMIT');
+    } catch (error) {
+      database.run('ROLLBACK');
+      throw error;
+    }
+    saveToDisk(databasePath);
+
+    console.log(`Password reset for ${user.username} (${user.email || 'no email'}).`);
+    console.log(`Revoked ${activeSessions?.count || 0} active session(s).`);
+    if (generated) console.log(`Generated password (shown once): ${newPassword}`);
+    else console.log('Password was read from AEGIS_RESET_PASSWORD.');
+  } finally {
+    close();
+  }
+}
+
+main().catch((error) => {
+  console.error(`Password reset failed: ${error.message}`);
+  process.exitCode = 1;
+});

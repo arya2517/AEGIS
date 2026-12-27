@@ -34,7 +34,7 @@ From PowerShell on Windows:
     cd D:\AEGIS
     if (-not (Test-Path backend\.env)) { Copy-Item .env.example backend\.env }
 
-Do not overwrite an existing backend/.env. Before the first database initialization, set AEGIS_ADMIN_PASSWORD to a strong unique passphrase in backend/.env. If omitted, migration creates a random passkey which is not printed. The current reset-password script has an undeclared dependency and is not usable after a clean install; see docs/QUALITY_AUDIT.md.
+Do not overwrite an existing backend/.env. Before the first database initialization, set AEGIS_ADMIN_PASSWORD to a strong unique passphrase in backend/.env. If omitted, migration creates a random passkey which is not printed. To recover an account later, run `node scripts/reset-password.js <username_or_email>` from the project root; it generates and prints a one-time password. To provide your own password without putting it in shell history or the process argument list, set `AEGIS_RESET_PASSWORD` in the environment first.
 
 Install the exact dependencies recorded by each lockfile:
 

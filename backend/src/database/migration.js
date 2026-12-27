@@ -144,17 +144,24 @@ function transferLegacyUserData(db, targetUserId) {
     db.run('BEGIN TRANSACTION');
 
     const now = new Date().toISOString();
-    db.run('UPDATE tasks SET user_id = ?, updated_at = ? WHERE user_id = ?', [targetUserId, now, 'default-user']);
-    db.run('UPDATE conversations SET user_id = ?, updated_at = ? WHERE user_id = ?', [targetUserId, now, 'default-user']);
-    db.run('UPDATE memories SET user_id = ?, updated_at = ? WHERE user_id = ?', [targetUserId, now, 'default-user']);
-    db.run('UPDATE devices SET user_id = ? WHERE user_id = ?', [targetUserId, 'default-user']);
-    db.run('UPDATE permissions SET user_id = ? WHERE user_id = ?', [targetUserId, 'default-user']);
-    db.run('UPDATE health_records SET user_id = ? WHERE user_id = ?', [targetUserId, 'default-user']);
-    db.run('UPDATE workflow_events SET user_id = ? WHERE user_id = ?', [targetUserId, 'default-user']);
-    db.run('UPDATE audit_logs SET user_id = ? WHERE user_id = ?', [targetUserId, 'default-user']);
+    const results = {};
+    const transfers = [
+      ['tasks', 'UPDATE tasks SET user_id = ?, updated_at = ? WHERE user_id = ?', [targetUserId, now, 'default-user']],
+      ['conversations', 'UPDATE conversations SET user_id = ?, updated_at = ? WHERE user_id = ?', [targetUserId, now, 'default-user']],
+      ['memories', 'UPDATE memories SET user_id = ?, updated_at = ? WHERE user_id = ?', [targetUserId, now, 'default-user']],
+      ['devices', 'UPDATE devices SET user_id = ? WHERE user_id = ?', [targetUserId, 'default-user']],
+      ['permissions', 'UPDATE permissions SET user_id = ? WHERE user_id = ?', [targetUserId, 'default-user']],
+      ['health_records', 'UPDATE health_records SET user_id = ? WHERE user_id = ?', [targetUserId, 'default-user']],
+      ['workflow_events', 'UPDATE workflow_events SET user_id = ? WHERE user_id = ?', [targetUserId, 'default-user']],
+      ['audit_logs', 'UPDATE audit_logs SET user_id = ? WHERE user_id = ?', [targetUserId, 'default-user']]
+    ];
+    for (const [table, sql, params] of transfers) {
+      db.run(sql, params);
+      results[table] = db.getRowsModified();
+    }
 
     db.run('COMMIT');
-    return true;
+    return results;
   } catch (err) {
     try { db.run('ROLLBACK'); } catch {}
     throw err;

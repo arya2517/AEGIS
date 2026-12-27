@@ -89,7 +89,7 @@ Check the deployment with:
 
 - npm is not recognized: install Node.js from nodejs.org and reopen the terminal; verify node --version and npm --version.
 - EADDRINUSE on 3000 or 5173: stop the existing AEGIS process or change backend PORT and the Vite port/proxy together.
-- First owner password was not set: set AEGIS_ADMIN_PASSWORD before initial database setup. The current reset-password.js script imports better-sqlite3, which is absent from the committed backend dependencies, so it does not work after a clean npm ci. This is a known defect tracked in docs/QUALITY_AUDIT.md.
+- First owner password was not set: set AEGIS_ADMIN_PASSWORD before initial database setup. If the owner later needs a reset, run `node scripts/reset-password.js admin` from the project root. The command revokes active sessions and prints a generated password once. For a custom password, set AEGIS_RESET_PASSWORD in the environment first; do not pass the password as a command-line argument.
 - Google login returns not_configured: set both client ID and client secret and confirm the callback URL exactly.
 - Gemini is slow or rate-limited: AEGIS tries model fallbacks; provider retries may make responses slower. Check backend/logs/aegis.log and system status.
 - RAR text analysis unavailable: install WinRAR on the backend host. Only supported readable text/code entries are extracted.

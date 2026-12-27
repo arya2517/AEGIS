@@ -25,9 +25,9 @@ Frontend tests and checks:
 
 ## Latest recorded results
 
-The complete backend suite last passed 23 Jest suites and 241 tests. Frontend Node tests passed 13 tests across four files. Oxlint and Vite production build passed. The build emits a lazy Transformers runtime chunk of about 578 KB raw and 164 KB gzip; Vite's warning threshold is set to 600 KB.
+The complete backend suite passed 25 Jest suites and 245 tests. Frontend Node tests passed 13 tests across four files. Oxlint and Vite production build passed. The build emits a lazy Transformers runtime chunk of about 578 KB raw and 164 KB gzip; Vite's warning threshold is set to 600 KB.
 
-The two package lockfiles were copied alone into temporary clean directories and installed successfully with npm 10.9.11 via the available pnpm launcher. The project uses npm and package-lock.json; pnpm-lock.yaml is not used.
+The two package lockfiles were copied alone into temporary clean directories and installed successfully with npm 10.9.11 via the available pnpm launcher, including after the compatible audit updates. The project uses npm and package-lock.json; pnpm-lock.yaml is not used.
 
 ## Coverage
 
@@ -55,5 +55,5 @@ The two package lockfiles were copied alone into temporary clean directories and
 - The private production supervisor was not launched during this check because it binds the already-running local port 3000. Its static-serving and direct SPA routes are covered by backend tests, but supervisor startup itself remains unverified here.
 - Google, OpenAI, and Ollama live credentials/services are not used in automated tests.
 - Physical device discovery/control, wearable sync, OS-wide workflow collection, and browser console capture are not covered by automated tests.
-- npm audit reported dependency advisories during the clean install check: backend 9 (4 moderate, 3 high, 2 critical), frontend 4 (1 moderate, 2 high, 1 critical). These require dependency review; no automatic audit fix was applied.
-- The reset-password CLI script imports better-sqlite3, which is not listed in backend/package.json or its lockfile. It therefore cannot run after the documented clean install until its database adapter or dependency is corrected.
+- Compatible `npm audit fix` updates were applied to both lockfiles. Frontend now reports zero advisories. Backend retains two moderate minimatch advisories in nodemon's dependency tree; npm's suggested force fix downgrades nodemon and was not applied.
+- Password reset CLI tests cover password hashing, session invalidation, audit logging, generated/custom passwords, and unknown-user rejection. Legacy migration CLI tests confirm transferred records, actual row counts, and ownership reassignment.

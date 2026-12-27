@@ -1,10 +1,11 @@
-# AEGIS — Security Remediation & Final Release Quality Report
+# AEGIS — Historical Security Remediation Report
+
+> Historical snapshot from October 2026. This report is superseded by the current [quality audit](QUALITY_AUDIT.md), [testing notes](TESTING.md), and [security review](SECURITY_REVIEW.md). Its test counts and release verdict do not describe the current repository state.
 
 **Document ID:** AEGIS-AUDIT-2026-10-26-REMEDIATION  
 **Audit Date:** October 26, 2026  
 **Auditor:** Principal QA, Security & Systems Architecture Review  
 **Project Location:** `D:\AEGIS`  
-**Safe Checkpoint Backup:** `database/backups/aegis_remediation_checkpoint_20261026_182300.sqlite` (266,240 bytes)  
 **Target Release:** AEGIS v1.2.0 Post-Remediation Security Release Gate  
 **Release Gate Classification:** 🟢 **Private Deployment Candidate** (Requires TLS Reverse Proxy & Full-Disk Encryption for Public Internet Exposure)
 

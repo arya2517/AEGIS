@@ -1,60 +1,70 @@
 /**
- * AEGIS Legacy Data Migration Utility
+ * Transfer local legacy default-user data to an existing AEGIS account.
  * Usage: node scripts/migrate-legacy-user.js <target_user_id_or_username>
- * 
- * Safely transfers all legacy `default-user` assets (tasks, memories,
- * conversations, devices, permissions, health, workflow, logs)
- * to an authenticated user account while preserving referential integrity.
  */
 
+const fs = require('fs');
 const path = require('path');
-const Database = require('better-sqlite3');
+const projectRoot = path.resolve(__dirname, '..');
+const backendDirectory = path.join(projectRoot, 'backend');
+require(require.resolve('dotenv', { paths: [backendDirectory] })).config({
+  path: path.join(backendDirectory, '.env')
+});
+
+const { initialize, close, saveToDisk } = require('../backend/src/database/connection');
 const { transferLegacyUserData } = require('../backend/src/database/migration');
 
 const targetIdentifier = process.argv[2];
 
-if (!targetIdentifier) {
-  console.error('\nUsage: node scripts/migrate-legacy-user.js <target_user_id_or_username>\n');
-  process.exit(1);
+function readSingleRow(database, sql, values) {
+  const statement = database.prepare(sql);
+  try {
+    statement.bind(values);
+    return statement.step() ? statement.getAsObject() : null;
+  } finally {
+    statement.free();
+  }
 }
 
-const dbPath = process.env.DB_PATH
-  ? path.resolve(__dirname, '..', process.env.DB_PATH)
-  : path.resolve(__dirname, '..', 'database', 'aegis.sqlite');
-
-console.log(`\n[AEGIS MIGRATION] Connecting to database: ${dbPath}`);
-const db = new Database(dbPath);
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
-
-try {
-  // Resolve target user
-  const user = db.prepare(
-    'SELECT id, username, email, role FROM users WHERE id = ? OR username = ?'
-  ).get(targetIdentifier, targetIdentifier);
-
-  if (!user) {
-    console.error(`[-] Error: Target user "${targetIdentifier}" not found in database.`);
-    process.exit(1);
+async function main() {
+  if (!targetIdentifier || process.argv.length > 3) {
+    throw new Error('Usage: node scripts/migrate-legacy-user.js <target_user_id_or_username>');
   }
 
-  console.log(`[+] Target user located: ${user.username} (ID: ${user.id}, Role: ${user.role})`);
+  const configuredPath = process.env.DB_PATH;
+  const databasePath = configuredPath
+    ? (path.isAbsolute(configuredPath) ? configuredPath : path.resolve(projectRoot, configuredPath))
+    : path.join(projectRoot, 'database', 'aegis.sqlite');
+  process.env.DB_PATH = databasePath;
+  if (!fs.existsSync(databasePath)) {
+    throw new Error(`Database not found at ${databasePath}. Start AEGIS once to initialize it.`);
+  }
 
-  const results = transferLegacyUserData(db, user.id);
+  const database = await initialize();
+  if (!database) throw new Error('AEGIS database could not be initialized.');
 
-  console.log('\n[+] Migration completed successfully! Transferred records:');
-  console.log(`    - Tasks:             ${results.tasks}`);
-  console.log(`    - Memories:          ${results.memories}`);
-  console.log(`    - Conversations:     ${results.conversations}`);
-  console.log(`    - Devices:           ${results.devices}`);
-  console.log(`    - Permissions:       ${results.permissions}`);
-  console.log(`    - Health Records:    ${results.health_records}`);
-  console.log(`    - Workflow Events:   ${results.workflow_events}`);
-  console.log(`    - Audit Logs:        ${results.audit_logs}`);
-  console.log(`\n[✔] All legacy data successfully associated with user "${user.username}".\n`);
-} catch (err) {
-  console.error('[-] Migration failed:', err.message);
-  process.exit(1);
-} finally {
-  db.close();
+  try {
+    const user = readSingleRow(
+      database,
+      'SELECT id, username, email, role FROM users WHERE id = ? OR username = ?',
+      [targetIdentifier, targetIdentifier]
+    );
+    if (!user) throw new Error(`Target user "${targetIdentifier}" was not found.`);
+    if (user.id === 'default-user') throw new Error('Choose an established account other than the default user.');
+
+    const results = transferLegacyUserData(database, user.id);
+    saveToDisk(databasePath);
+
+    console.log(`Transferred legacy default-user data to ${user.username} (${user.id}):`);
+    for (const [table, count] of Object.entries(results)) {
+      console.log(`  ${table}: ${count}`);
+    }
+  } finally {
+    close();
+  }
 }
+
+main().catch((error) => {
+  console.error(`Legacy data transfer failed: ${error.message}`);
+  process.exitCode = 1;
+});
