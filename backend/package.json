@@ -12,7 +12,7 @@
   },
   "keywords": ["aegis", "ai-assistant", "personal-ai"],
   "author": "Arya Solanki",
-  "license": "ISC",
+  "license": "UNLICENSED",
   "type": "commonjs",
   "dependencies": {
     "cors": "^2.8.6",
